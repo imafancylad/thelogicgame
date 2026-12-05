@@ -1,0 +1,10 @@
+*.o
+*.elf
+*.a
+*.irx
+
+.vscode/
+*.swp
+*~
+
+*.log
