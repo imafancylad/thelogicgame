@@ -1,5 +1,5 @@
 EE_BIN  = thelogicgame.elf
-EE_OBJS = src/main.o src/gfx.o src/input.o src/grid.o
+EE_OBJS = src/main.o src/gfx.o src/input.o src/grid.o src/entity.o src/rules.o src/font.o
 
 ifeq ($(strip $(GSKIT)),)
   GSKIT := $(PS2DEV)/gsKit
