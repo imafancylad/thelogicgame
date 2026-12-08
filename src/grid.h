@@ -31,4 +31,8 @@ void       grid_set(int x, int y, EntityType type, int is_text);
 int        grid_player_x(void);
 int        grid_player_y(void);
 
+void       grid_undo(void);
+int        grid_can_undo(void);
+int        grid_undo_count(void);
+
 #endif

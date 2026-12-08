@@ -9,8 +9,8 @@
 #include "input.h"
 #include "grid.h"
 #include "rules.h"
+#include "font.h"
 
-/* Game states */
 #define STATE_PLAY  0
 #define STATE_WIN   1
 #define STATE_DEAD  2
@@ -21,7 +21,7 @@ int main(int argc, char **argv)
 
     SifInitRpc(0);
     init_scr();
-    scr_printf("=== The Logic Game (Paso 4) ===\n");
+    scr_printf("=== The Logic Game alpha-5 ===\n");
 
     int r = SifLoadModule("rom0:SIO2MAN", 0, NULL);
     if (r < 0) r = SifLoadModule("rom0:XSIO2MAN", 0, NULL);
@@ -54,6 +54,17 @@ int main(int argc, char **argv)
             game_state = STATE_PLAY;
         }
 
+        /* Undo */
+        if (input_pressed(PAD_CIRCLE))
+        {
+            if (grid_can_undo())
+            {
+                grid_undo();
+                rules_scan(); /* Rescan because text was moved */
+                game_state = STATE_PLAY; /* Recover from victory/death */
+            }
+        }
+
         /* Movement only while playing */
         if (game_state == STATE_PLAY)
         {
@@ -66,31 +77,54 @@ int main(int argc, char **argv)
 
             if (res == MOVE_WIN)  game_state = STATE_WIN;
             if (res == MOVE_KILL) game_state = STATE_DEAD;
-        }
 
-        /* Rescan rules every turn (in case text was moved) */
-        rules_scan();
+            /* Scan rules after each successful move */
+            if (res != MOVE_NONE)
+            {
+                rules_scan();
+            }
+        }
 
         gfx_clear(COL_BG);
         grid_draw();
 
-        /* Rules HUD (same as before) */
+        /* --- Rules HUD --- */
         u16 baba_flags = rules_flags_for(ENT_BABA);
-        gfx_rect(2, 2, 22, 22, (baba_flags & PROP_YOU) ? RGB(60, 230, 150) : RGB(70, 70, 70));
+        gfx_rect(4, 4, 16, 16, (baba_flags & PROP_YOU) ? RGB(60, 230, 150) : RGB(70, 70, 70));
+        gfx_text(22, 9, "BABA", (baba_flags & PROP_YOU) ? COL_WHITE : RGB(100,100,100), 1);
 
         u16 wall_flags = rules_flags_for(ENT_WALL);
-        gfx_rect(26, 2, 22, 22, (wall_flags & PROP_STOP) ? RGB(230, 80, 80) : RGB(70, 70, 70));
+        gfx_rect(64, 4, 16, 16, (wall_flags & PROP_STOP) ? RGB(230, 80, 80) : RGB(70, 70, 70));
+        gfx_text(82, 9, "WALL", (wall_flags & PROP_STOP) ? COL_WHITE : RGB(100,100,100), 1);
 
         u16 rock_flags = rules_flags_for(ENT_ROCK);
-        gfx_rect(50, 2, 22, 22, (rock_flags & PROP_PUSH) ? RGB(230, 160, 60) : RGB(70, 70, 70));
+        gfx_rect(124, 4, 16, 16, (rock_flags & PROP_PUSH) ? RGB(230, 160, 60) : RGB(70, 70, 70));
+        gfx_text(142, 9, "ROCK", (rock_flags & PROP_PUSH) ? COL_WHITE : RGB(100,100,100), 1);
 
         u16 flag_flags = rules_flags_for(ENT_FLAG);
-        gfx_rect(74, 2, 22, 22, (flag_flags & PROP_WIN) ? RGB(250, 220, 100) : RGB(70, 70, 70));
+        gfx_rect(184, 4, 16, 16, (flag_flags & PROP_WIN) ? RGB(250, 220, 100) : RGB(70, 70, 70));
+        gfx_text(202, 9, "FLAG", (flag_flags & PROP_WIN) ? COL_WHITE : RGB(100,100,100), 1);
 
-        /* Visual feedback for Victory or Death */
+        /* --- Undo indicator (bottom left) --- */
+        /* Draw text that reads "UNDO: X" using our font */
+        int ux = 10;
+        int uy = 430;
+        
+        int uc = grid_undo_count();
+
+        gfx_text(ux, uy, "UNDO", RGB(150, 150, 160), 2);
+
+        char num_str[4];
+        int  u = 0;
+        if (uc >= 10) num_str[u++] = '0' + (uc / 10);
+        num_str[u++] = '0' + (uc % 10);
+        num_str[u]   = 0;
+
+        gfx_text(ux + 60, uy, num_str, (uc > 0) ? RGB(60, 230, 150) : RGB(100, 100, 100), 2);
+
+        /* --- Visual feedback for Victory or Death --- */
         if (game_state == STATE_WIN)
         {
-            /* Transparent green tint on the borders */
             gfx_rect(0, 0, 640, 4, RGB(60, 230, 150));
             gfx_rect(0, 444, 640, 4, RGB(60, 230, 150));
             gfx_rect(0, 0, 4, 448, RGB(60, 230, 150));
@@ -99,7 +133,6 @@ int main(int argc, char **argv)
         
         else if (game_state == STATE_DEAD)
         {
-            /* Red tint */
             gfx_rect(0, 0, 640, 4, RGB(230, 80, 80));
             gfx_rect(0, 444, 640, 4, RGB(230, 80, 80));
             gfx_rect(0, 0, 4, 448, RGB(230, 80, 80));
