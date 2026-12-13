@@ -1,10 +1,7 @@
 #include "font.h"
 #include "gfx.h"
 
-/* 3x5 font. Each character has 5 rows; each row is a byte with bits 0-2
-   (bit 0 = left pixel, bit 2 = right pixel).
-   Index: 'A'-'Z' -> 0-25. */
-static const u8 FONT3x5[26][5] = {
+static const uint8_t FONT3x5[26][5] = {
     /* A */ { 0x2, 0x5, 0x7, 0x5, 0x5 },
     /* B */ { 0x6, 0x5, 0x6, 0x5, 0x6 },
     /* C */ { 0x3, 0x4, 0x4, 0x4, 0x3 },
@@ -38,10 +35,10 @@ int gfx_text_width(const char *s, int scale)
     int n = 0;
     while (s[n]) n++;
     if (n == 0) return 0;
-    return scale * (4 * n - 1);  /* character width = 3, gap = 1 */
+    return scale * (4 * n - 1);
 }
 
-void gfx_text(float x, float y, const char *s, u32 color, int scale)
+void gfx_text(float x, float y, const char *s, uint32_t color, int scale)
 {
     if (!s || !*s) return;
 
@@ -49,21 +46,15 @@ void gfx_text(float x, float y, const char *s, u32 color, int scale)
     for (int i = 0; s[i]; i++) {
         char c = s[i];
         if (c == ' ') { cx += 4 * scale; continue; }
-
         int idx = c - 'A';
         if (idx < 0 || idx >= 26) { cx += 4 * scale; continue; }
 
-        for (int row = 0; row < 5; row++)
-        {
-            u8 bits = FONT3x5[idx][row];
-
-            for (int col = 0; col < 3; col++)
-            {
-                if (bits & (1 << (2 - col)))
-                {
-                    gfx_rect(cx + col * scale,
-                             y + row * scale,
-                             scale, scale, color);
+        for (int row = 0; row < 5; row++) {
+            uint8_t bits = FONT3x5[idx][row];
+            for (int col = 0; col < 3; col++) {
+                if (bits & (1 << (2 - col))) {
+                    gfx_rect(cx + col * scale, y + row * scale,
+                             (float)scale, (float)scale, color);
                 }
             }
         }

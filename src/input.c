@@ -1,46 +1,40 @@
-#include <kernel.h>
-#include <debug.h>
-#include <libpad.h>
+#include <io/pad.h>
+#include <string.h>
 #include "input.h"
 
-static char                    pad_buf[256] __attribute__((aligned(64)));
-static struct padButtonStatus  pad_buttons;
-static u32                     pad_curr = 0;
-static u32                     pad_prev = 0;
+static padData   pad_data;
+static uint32_t  pad_curr = 0;
+static uint32_t  pad_prev = 0;
 
 int input_init(void)
 {
-    padInit(0);
-
-    if (padPortOpen(0, 0, pad_buf) == 0)
-    {
-        return -1;
-    }
-
+    ioPadInit(1);
     return 0;
 }
 
 void input_shutdown(void)
 {
-    padPortClose(0, 0);
-    padEnd();
+    ioPadEnd();
 }
 
 void input_update(void)
 {
     pad_prev = pad_curr;
+    pad_curr = 0;
 
-    int state = padGetState(0, 0);
+    if (ioPadGetData(0, &pad_data) == 0 && pad_data.len > 0) {
+        /* button[2] contiene LEFT, RIGHT, UP, DOWN, START, SELECT */
+        if (pad_data.button[2] & PAD_CTRL_LEFT)   pad_curr |= BTN_LEFT;
+        if (pad_data.button[2] & PAD_CTRL_RIGHT)  pad_curr |= BTN_RIGHT;
+        if (pad_data.button[2] & PAD_CTRL_UP)     pad_curr |= BTN_UP;
+        if (pad_data.button[2] & PAD_CTRL_DOWN)   pad_curr |= BTN_DOWN;
+        if (pad_data.button[2] & PAD_CTRL_START)  pad_curr |= BTN_START;
+        if (pad_data.button[2] & PAD_CTRL_SELECT) pad_curr |= BTN_SELECT;
 
-    if (state == PAD_STATE_STABLE || state == PAD_STATE_EXECCMD)
-    {
-        if (padRead(0, 0, &pad_buttons) != 0)
-        {
-            pad_curr = 0xFFFFu ^ pad_buttons.btns;
-        }
+        /* button[3] contiene CIRCLE (y otros botones de acción) */
+        if (pad_data.button[3] & PAD_CTRL_CIRCLE) pad_curr |= BTN_CIRCLE;
     }
 }
 
-int input_pressed(u32 btn)  { return (pad_curr & ~pad_prev) & btn; }
-int input_held(u32 btn)     { return pad_curr & btn; }
-int input_released(u32 btn) { return (~pad_curr & pad_prev) & btn; }
+int input_pressed(uint32_t btn) { return (pad_curr & ~pad_prev) & btn; }
+int input_held(uint32_t btn)    { return pad_curr & btn; }

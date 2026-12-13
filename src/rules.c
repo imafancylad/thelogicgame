@@ -1,14 +1,14 @@
-#include <debug.h>
+#include <stdio.h>
+#include <stdint.h>
 #include "rules.h"
 #include "grid.h"
+#include "circuits.h"
 
-static u16 type_flags[ENT_TYPE_COUNT];
+static uint16_t type_flags[ENT_TYPE_COUNT];
 
-/* Which property flag corresponds to each text tile */
-static u16 prop_flag_for(EntityType t)
+static uint16_t prop_flag_for(EntityType t)
 {
-    switch (t)
-    {
+    switch (t) {
         case ENT_PROP_YOU:  return PROP_YOU;
         case ENT_PROP_STOP: return PROP_STOP;
         case ENT_PROP_PUSH: return PROP_PUSH;
@@ -19,11 +19,9 @@ static u16 prop_flag_for(EntityType t)
     }
 }
 
-/* Which world entity corresponds to each subject text tile */
 static EntityType subject_type_for(EntityType t)
 {
-    switch (t)
-    {
+    switch (t) {
         case ENT_BABA: return ENT_BABA;
         case ENT_WALL: return ENT_WALL;
         case ENT_ROCK: return ENT_ROCK;
@@ -33,14 +31,11 @@ static EntityType subject_type_for(EntityType t)
     }
 }
 
-/* Scans a line (horizontal or vertical) from (x0,y0) in direction (dx,dy).
-   Only considers cells that are text tiles (is_text=1). */
 static void scan_line(int x0, int y0, int dx, int dy)
 {
     int len = (dx != 0) ? GRID_W : GRID_H;
 
-    for (int i = 0; i + 2 < len; i++)
-    {
+    for (int i = 0; i + 2 < len; i++) {
         int x1 = x0 + i * dx,       y1 = y0 + i * dy;
         int x2 = x0 + (i+1) * dx,   y2 = y0 + (i+1) * dy;
         int x3 = x0 + (i+2) * dx,   y3 = y0 + (i+2) * dy;
@@ -52,16 +47,15 @@ static void scan_line(int x0, int y0, int dx, int dy)
         EntityType b = grid_get_type_if_text(x2, y2);
         EntityType c = grid_get_type_if_text(x3, y3);
 
-        if (b == ENT_IS)
-        {
+        if (b == ENT_IS) {
+            /* Power rule: the IS tile must be powered */
+            if (!circuits_has_power(x2, y2)) continue;
+
             EntityType subj = subject_type_for(a);
-            u16        prop = prop_flag_for(c);
+            uint16_t   prop = prop_flag_for(c);
 
             if (subj != ENT_EMPTY && prop != 0)
-            {
                 type_flags[subj] |= prop;
-                /* TODO Phase 3: add current-state check here */
-            }
         }
     }
 }
@@ -69,12 +63,11 @@ static void scan_line(int x0, int y0, int dx, int dy)
 void rules_scan(void)
 {
     for (int i = 0; i < ENT_TYPE_COUNT; i++) type_flags[i] = 0;
-
-    for (int y = 0; y < GRID_H; y++)  scan_line(0, y, 1, 0);
-    for (int x = 0; x < GRID_W; x++)  scan_line(x, 0, 0, 1);
+    for (int y = 0; y < GRID_H; y++) scan_line(0, y, 1, 0);
+    for (int x = 0; x < GRID_W; x++) scan_line(x, 0, 0, 1);
 }
 
-u16 rules_flags_for(EntityType type)
+uint16_t rules_flags_for(EntityType type)
 {
     if (type < 0 || type >= ENT_TYPE_COUNT) return 0;
     return type_flags[type];
@@ -82,8 +75,7 @@ u16 rules_flags_for(EntityType type)
 
 void rules_debug_print(void)
 {
-    for (int i = 1; i < ENT_TYPE_COUNT; i++) {
+    for (int i = 1; i < ENT_TYPE_COUNT; i++)
         if (type_flags[i])
-            scr_printf("rule: type=%d flags=0x%x\n", i, type_flags[i]);
-    }
+            printf("rule: type=%d flags=0x%x\n", i, type_flags[i]);
 }
