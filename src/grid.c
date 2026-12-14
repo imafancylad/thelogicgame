@@ -48,6 +48,7 @@ void grid_reset(void)
         for (int x = 0; x < GRID_W; x++)
             cells[y][x] = make(ENT_EMPTY, 0);
 
+    /* Muros perimetrales */
     for (int x = 0; x < GRID_W; x++) {
         cells[0][x] = make(ENT_WALL, 0);
         cells[GRID_H - 1][x] = make(ENT_WALL, 0);
@@ -57,37 +58,59 @@ void grid_reset(void)
         cells[y][GRID_W - 1] = make(ENT_WALL, 0);
     }
 
-    /* --- FLOOR: wires and generator --- */
+    /* ===== CIRCUITO A: generador A -> BABA IS YOU + WALL IS STOP ===== */
     circuits_set_tile(1, 1, TILE_GENERATOR);
     circuits_set_tile(2, 1, TILE_WIRE);
-    circuits_set_tile(3, 1, TILE_WIRE);   /* IS tile for BABA IS YOU */
-    circuits_set_tile(1, 2, TILE_WIRE);
-    circuits_set_tile(1, 3, TILE_WIRE);
-    circuits_set_tile(1, 4, TILE_WIRE);
-    circuits_set_tile(1, 5, TILE_WIRE);
-    circuits_set_tile(1, 6, TILE_WIRE);
-    circuits_set_tile(1, 7, TILE_WIRE);
-    circuits_set_tile(1, 8, TILE_WIRE);
-    circuits_set_tile(1, 9, TILE_WIRE);
+    circuits_set_tile(3, 1, TILE_WIRE);
+    for (int y = 2; y <= 9; y++)
+        circuits_set_tile(1, y, TILE_WIRE);
     circuits_set_tile(2, 9, TILE_WIRE);
-    circuits_set_tile(3, 9, TILE_WIRE);   /* IS tile for WALL IS STOP */
+    circuits_set_tile(3, 9, TILE_WIRE);
 
-    /* --- RULES --- */
-    put_rule_h(2,  1, ENT_BABA, ENT_PROP_YOU);
-    put_rule_h(2,  9, ENT_WALL, ENT_PROP_STOP);
-    put_rule_v(13, 2, ENT_ROCK, ENT_PROP_PUSH);   /* no wire */
-    put_rule_h(9,  8, ENT_FLAG, ENT_PROP_WIN);    /* no wire */
+    /* ===== CIRCUITO B: generador B -> FLAG IS WIN ===== */
+    circuits_set_tile(14, 1, TILE_GENERATOR);
+    for (int y = 2; y <= 9; y++)
+        circuits_set_tile(14, y, TILE_WIRE);
+    circuits_set_tile(13, 9, TILE_WIRE);
+    circuits_set_tile(12, 9, TILE_WIRE);
+    circuits_set_tile(11, 9, TILE_WIRE);
+    circuits_set_tile(10, 9, TILE_WIRE);
+    circuits_set_tile(10, 8, TILE_WIRE);
 
-    /* --- World objects --- */
+    /* ===== REGLAS ===== */
+    put_rule_h(2, 1, ENT_BABA, ENT_PROP_YOU);   /* BABA IS YOU - circuito A */
+    put_rule_h(2, 9, ENT_WALL, ENT_PROP_STOP);  /* WALL IS STOP - circuito A */
+    put_rule_h(9, 8, ENT_FLAG, ENT_PROP_WIN);   /* FLAG IS WIN - circuito B */
+
+    /* ===== Ficha NOT: el jugador debe empujarla al cable A para apagar WALL IS STOP ===== */
+    put(4, 5, ENT_NOT, 1);
+
+    /* ===== Roca y lava decorativas ===== */
     put(10, 5, ENT_ROCK, 0);
     put(11, 5, ENT_ROCK, 0);
-    put(7,  8, ENT_FLAG, 0);
     put(12, 7, ENT_LAVA, 0);
 
-    player_x = 8; player_y = 5;
+    /* ===== Bandera encerrada en muros (hay que atravesarlos con WALL IS STOP apagado) ===== */
+    put(12, 8, ENT_FLAG, 0);
+    put(11, 7, ENT_WALL, 0);
+    put(12, 7, ENT_LAVA, 0);  /* ya puesto arriba, ok */
+    put(13, 7, ENT_WALL, 0);
+    put(11, 8, ENT_WALL, 0);  /* ojo: aquí había FLAG, cuidado */
+    put(13, 8, ENT_WALL, 0);
+    put(11, 9, ENT_WALL, 0);
+    put(12, 9, ENT_WALL, 0);
+    put(13, 9, ENT_WALL, 0);
+
+    /* Re-colocamos FLAG tras los muros (por si acaso) */
+    put(12, 8, ENT_FLAG, 0);
+
+    /* Jugador */
+    player_x = 8;
+    player_y = 5;
     cells[player_y][player_x] = make(ENT_BABA, 0);
 
-    hist_top = 0; hist_count = 0;
+    hist_top = 0;
+    hist_count = 0;
 }
 
 void grid_init(void) { grid_reset(); }
@@ -125,6 +148,7 @@ static int is_pushable(Entity e)
 {
     if (e.type == ENT_EMPTY) return 0;
     if (e.is_text) return 1;
+    if (e.type == ENT_INSULATOR) return 1;  /* aislante siempre empujable */
     return (rules_flags_for(e.type) & PROP_PUSH) != 0;
 }
 static int is_stop(Entity e)
@@ -160,6 +184,9 @@ MoveResult grid_move_player(int dx, int dy)
     if (!(rules_flags_for(player.type) & PROP_YOU)) return MOVE_NONE;
 
     int nx = player_x + dx, ny = player_y + dy;
+    /* No salir del grid */
+    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) return MOVE_NONE;
+
     Entity target = grid_get(nx, ny);
 
     GameState temp;
@@ -214,6 +241,7 @@ static uint32_t color_for(EntityType t)
         case ENT_ROCK: return RGB(180, 180, 190);
         case ENT_FLAG: return RGB(255, 220, 100);
         case ENT_LAVA: return RGB(255, 100, 50);
+        case ENT_INSULATOR: return RGB(200, 200, 210);  /* bloque gris claro */
         default:       return 0;
     }
 }
@@ -232,16 +260,15 @@ static uint32_t text_color_for(EntityType t)
         case ENT_PROP_PUSH: return RGB(240, 170, 70);
         case ENT_PROP_WIN:  return RGB(250, 230, 110);
         case ENT_PROP_KILL: return RGB(220, 80, 120);
+        case ENT_NOT:       return RGB(240, 100, 100);  /* ficha NOT en rojo */
         default:            return RGB(200, 200, 200);
     }
 }
 
 void grid_draw(void)
 {
-    /* 1. Floor (wires, generators) */
     circuits_draw();
 
-    /* 2. Entities on top */
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
             float px = GRID_OFF_X + x * CELL_SIZE;
@@ -301,6 +328,14 @@ void grid_draw(void)
                     gfx_rect(px + 2, py + 2, CELL_SIZE - 5, CELL_SIZE - 5, c);
                     gfx_rect(px + 8, py + 8, 8, 8, RGB(255, 200, 50));
                     gfx_rect(px + 20, py + 20, 10, 10, RGB(255, 200, 50));
+                }
+                else if (e.type == ENT_INSULATOR) {
+                    /* Bloque aislante: gris claro con rayas diagonales */
+                    gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, COL_OUTLINE);
+                    gfx_rect(px + 5, py + 5, CELL_SIZE - 11, CELL_SIZE - 11, c);
+                    gfx_rect(px + 8, py + 8, CELL_SIZE - 17, 3, RGB(120, 120, 130));
+                    gfx_rect(px + 8, py + 14, CELL_SIZE - 17, 3, RGB(120, 120, 130));
+                    gfx_rect(px + 8, py + 20, CELL_SIZE - 17, 3, RGB(120, 120, 130));
                 }
             }
         }

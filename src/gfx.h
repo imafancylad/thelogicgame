@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define RGB(r, g, b)    ((((uint32_t)(r) & 0xFF) << 24) | (((uint32_t)(g) & 0xFF) << 16) | (((uint32_t)(b) & 0xFF) << 8) | 0xFF)
+#define RGB(r, g, b)    (((uint32_t)(r) << 24) | ((uint32_t)(g) << 16) | ((uint32_t)(b) << 8) | 0xFF)
 
 #define COL_BG      RGB(24, 28, 38)
 #define COL_CELL_A  RGB(40, 46, 60)

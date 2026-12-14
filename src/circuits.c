@@ -34,6 +34,17 @@ int circuits_has_power(int x, int y)
     return powered[y][x];
 }
 
+/* Helpers: consultan el grid de entidades */
+static int is_not_at(int x, int y)
+{
+    return grid_get_type(x, y) == ENT_NOT;
+}
+
+static int is_insulator_at(int x, int y)
+{
+    return grid_get_type(x, y) == ENT_INSULATOR;
+}
+
 static int queue_x[GRID_W * GRID_H];
 static int queue_y[GRID_W * GRID_H];
 static int queue_head, queue_tail;
@@ -45,22 +56,9 @@ static void push_queue(int x, int y)
     queue_tail++;
 }
 
-void circuits_update_power(void)
+/* BFS: propaga desde lo que ya esté en `powered`. No atraviesa NOTs ni aislantes. */
+static void bfs_propagate(void)
 {
-    for (int y = 0; y < GRID_H; y++)
-        for (int x = 0; x < GRID_W; x++)
-            powered[y][x] = 0;
-
-    queue_head = 0;
-    queue_tail = 0;
-
-    for (int y = 0; y < GRID_H; y++)
-        for (int x = 0; x < GRID_W; x++)
-            if (tiles[y][x] == TILE_GENERATOR) {
-                powered[y][x] = 1;
-                push_queue(x, y);
-            }
-
     int dx[] = { 1, -1, 0, 0 };
     int dy[] = { 0, 0, 1, -1 };
 
@@ -70,15 +68,64 @@ void circuits_update_power(void)
         queue_head++;
 
         for (int i = 0; i < 4; i++) {
-            int nx = cx + dx[i];
-            int ny = cy + dy[i];
+            int nx = cx + dx[i], ny = cy + dy[i];
             if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
-            if (tiles[ny][nx] == TILE_WIRE && !powered[ny][nx]) {
-                powered[ny][nx] = 1;
-                push_queue(nx, ny);
+            if (tiles[ny][nx] != TILE_WIRE) continue;
+            if (powered[ny][nx]) continue;
+            if (is_insulator_at(nx, ny)) continue;
+            if (is_not_at(nx, ny)) continue;  /* los NOTs nunca se atraviesan */
+            powered[ny][nx] = 1;
+            push_queue(nx, ny);
+        }
+    }
+}
+
+void circuits_update_power(void)
+{
+    int dx[] = { 1, -1, 0, 0 };
+    int dy[] = { 0, 0, 1, -1 };
+
+    /* Reset */
+    for (int y = 0; y < GRID_H; y++)
+        for (int x = 0; x < GRID_W; x++)
+            powered[y][x] = 0;
+
+    /* Fase 1: BFS desde generadores */
+    queue_head = 0;
+    queue_tail = 0;
+    for (int y = 0; y < GRID_H; y++)
+        for (int x = 0; x < GRID_W; x++)
+            if (tiles[y][x] == TILE_GENERATOR) {
+                powered[y][x] = 1;
+                push_queue(x, y);
+            }
+    bfs_propagate();
+
+    /* Fase 2: Evaluar NOTs. Si un NOT no recibe corriente de ningún vecino, emite. */
+    queue_head = 0;
+    queue_tail = 0;
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            if (!is_not_at(x, y)) continue;
+            if (tiles[y][x] != TILE_WIRE) continue;
+
+            int input = 0;
+            for (int i = 0; i < 4; i++) {
+                int nx = x + dx[i], ny = y + dy[i];
+                if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
+                if (powered[ny][nx]) input = 1;
+            }
+
+            if (!input) {
+                powered[y][x] = 1;
+                push_queue(x, y);
             }
         }
     }
+
+    /* Fase 3: BFS desde los NOTs que emiten */
+    bfs_propagate();
 }
 
 void circuits_draw(void)

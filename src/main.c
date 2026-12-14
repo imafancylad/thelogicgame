@@ -122,20 +122,19 @@ int main(int argc, char **argv)
 
         /* --- HUD: Undo counter (bottom left) --- */
         int ux = 10;
-        int uy = 420; // Adjusted for an approximately 448-pixel-high screen
+        int uy = 420;
 
         int uc = grid_undo_count();
         
-        gfx_text(ux, uy, "UNDO", RGB(150, 150, 160), 2);
+        gfx_text(ux, uy, "UNDO", RGB(220, 220, 220), 2);
 
-        /* Convert number to string (0-99) */
         char num_str[4];
         int  u = 0;
         if (uc >= 10) num_str[u++] = '0' + (uc / 10);
         num_str[u++] = '0' + (uc % 10);
         num_str[u]   = 0;
 
-        gfx_text(ux + 60, uy, num_str, (uc > 0) ? RGB(60, 230, 150) : RGB(100, 100, 100), 2);
+        gfx_text(ux + 55, uy, num_str, (uc > 0) ? RGB(60, 230, 150) : RGB(150, 150, 150), 2);
 
         /* --- Win or death visual feedback --- */
         if (game_state == STATE_WIN) {

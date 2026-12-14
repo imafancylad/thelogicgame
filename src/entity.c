@@ -54,6 +54,8 @@ const char *entity_label(EntityType t)
         case ENT_PROP_WIN:  return "WIN";
         case ENT_PROP_KILL: return "KILL";
         case ENT_PROP_SINK: return "SINK";
+        case ENT_INSULATOR: return "INSUL";
+        case ENT_NOT:       return "NOT";
         default:            return "";
     }
 }
