@@ -31,6 +31,21 @@ static EntityType subject_type_for(EntityType t)
     }
 }
 
+/* Pares de SWAP activos este turno */
+#define MAX_SWAPS 8
+static EntityType swap_a[MAX_SWAPS];
+static EntityType swap_b[MAX_SWAPS];
+static int        swap_count = 0;
+
+static void record_swap(EntityType a, EntityType b)
+{
+    if (a == b || a == ENT_EMPTY || b == ENT_EMPTY) return;
+    if (swap_count >= MAX_SWAPS) return;
+    swap_a[swap_count] = a;
+    swap_b[swap_count] = b;
+    swap_count++;
+}
+
 static void scan_line(int x0, int y0, int dx, int dy)
 {
     int len = (dx != 0) ? GRID_W : GRID_H;
@@ -48,7 +63,6 @@ static void scan_line(int x0, int y0, int dx, int dy)
         EntityType c = grid_get_type_if_text(x3, y3);
 
         if (b == ENT_IS) {
-            /* Power rule: the IS tile must be powered */
             if (!circuits_has_power(x2, y2)) continue;
 
             EntityType subj = subject_type_for(a);
@@ -57,14 +71,30 @@ static void scan_line(int x0, int y0, int dx, int dy)
             if (subj != ENT_EMPTY && prop != 0)
                 type_flags[subj] |= prop;
         }
+        else if (b == ENT_SWAP) {
+            if (!circuits_has_power(x2, y2)) continue;
+
+            EntityType sa = subject_type_for(a);
+            EntityType sb = subject_type_for(c);
+
+            if (sa != ENT_EMPTY && sb != ENT_EMPTY)
+                record_swap(sa, sb);
+        }
     }
 }
 
 void rules_scan(void)
 {
     for (int i = 0; i < ENT_TYPE_COUNT; i++) type_flags[i] = 0;
+    swap_count = 0;
+
     for (int y = 0; y < GRID_H; y++) scan_line(0, y, 1, 0);
     for (int x = 0; x < GRID_W; x++) scan_line(x, 0, 0, 1);
+
+    /* Aplicar los SWAP activos después de escanear */
+    for (int i = 0; i < swap_count; i++) {
+        grid_swap_types(swap_a[i], swap_b[i]);
+    }
 }
 
 uint16_t rules_flags_for(EntityType type)

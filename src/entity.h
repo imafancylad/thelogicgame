@@ -6,11 +6,11 @@
 typedef enum {
     ENT_EMPTY = 0,
     ENT_BABA, ENT_WALL, ENT_ROCK, ENT_FLAG, ENT_LAVA,
-    ENT_IS, ENT_HAS,
+    ENT_IS, ENT_HAS, ENT_SWAP,
     ENT_PROP_YOU, ENT_PROP_STOP, ENT_PROP_PUSH, ENT_PROP_WIN,
     ENT_PROP_KILL, ENT_PROP_SINK,
-    ENT_INSULATOR,  /* NEW: bloque que corta cables */
-    ENT_NOT,        /* NEW: ficha que invierte la corriente */
+    ENT_INSULATOR,
+    ENT_NOT,
     ENT_TYPE_COUNT
 } EntityType;
 

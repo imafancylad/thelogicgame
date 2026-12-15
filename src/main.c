@@ -92,6 +92,7 @@ int main(int argc, char **argv)
 
             /* If movement occurred, update power and rules */
             if (res != MOVE_NONE) {
+                circuits_tick_turn();
                 circuits_update_power();
                 rules_scan();
             }

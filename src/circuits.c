@@ -4,9 +4,11 @@
 
 static TileType  tiles[GRID_H][GRID_W];
 static uint8_t   powered[GRID_H][GRID_W];
+static int       clk_state = 1;
 
 void circuits_reset(void)
 {
+    clk_state = 1;
     for (int y = 0; y < GRID_H; y++)
         for (int x = 0; x < GRID_W; x++) {
             tiles[y][x] = TILE_EMPTY;
@@ -34,7 +36,9 @@ int circuits_has_power(int x, int y)
     return powered[y][x];
 }
 
-/* Helpers: consultan el grid de entidades */
+void circuits_tick_turn(void) { clk_state = !clk_state; }
+int  circuits_clk_state(void) { return clk_state; }
+
 static int is_not_at(int x, int y)
 {
     return grid_get_type(x, y) == ENT_NOT;
@@ -56,7 +60,6 @@ static void push_queue(int x, int y)
     queue_tail++;
 }
 
-/* BFS: propaga desde lo que ya esté en `powered`. No atraviesa NOTs ni aislantes. */
 static void bfs_propagate(void)
 {
     int dx[] = { 1, -1, 0, 0 };
@@ -73,7 +76,7 @@ static void bfs_propagate(void)
             if (tiles[ny][nx] != TILE_WIRE) continue;
             if (powered[ny][nx]) continue;
             if (is_insulator_at(nx, ny)) continue;
-            if (is_not_at(nx, ny)) continue;  /* los NOTs nunca se atraviesan */
+            if (is_not_at(nx, ny)) continue;
             powered[ny][nx] = 1;
             push_queue(nx, ny);
         }
@@ -85,26 +88,29 @@ void circuits_update_power(void)
     int dx[] = { 1, -1, 0, 0 };
     int dy[] = { 0, 0, 1, -1 };
 
-    /* Reset */
     for (int y = 0; y < GRID_H; y++)
         for (int x = 0; x < GRID_W; x++)
             powered[y][x] = 0;
 
-    /* Fase 1: BFS desde generadores */
+    /* Fase 1: BFS desde generadores y CLK (si está a 1) */
     queue_head = 0;
     queue_tail = 0;
-    for (int y = 0; y < GRID_H; y++)
-        for (int x = 0; x < GRID_W; x++)
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
             if (tiles[y][x] == TILE_GENERATOR) {
                 powered[y][x] = 1;
                 push_queue(x, y);
+            } else if (tiles[y][x] == TILE_CLK && clk_state) {
+                powered[y][x] = 1;
+                push_queue(x, y);
             }
+        }
+    }
     bfs_propagate();
 
-    /* Fase 2: Evaluar NOTs. Si un NOT no recibe corriente de ningún vecino, emite. */
+    /* Fase 2: Evaluar NOTs */
     queue_head = 0;
     queue_tail = 0;
-
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
             if (!is_not_at(x, y)) continue;
@@ -123,8 +129,6 @@ void circuits_update_power(void)
             }
         }
     }
-
-    /* Fase 3: BFS desde los NOTs que emiten */
     bfs_propagate();
 }
 
@@ -145,6 +149,14 @@ void circuits_draw(void)
                 gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, RGB(40, 40, 45));
                 gfx_rect(px + 8, py + 8, CELL_SIZE - 17, CELL_SIZE - 17, RGB(200, 50, 50));
                 gfx_rect(px + 12, py + 12, CELL_SIZE - 25, CELL_SIZE - 25, RGB(255, 200, 50));
+            }
+            else if (t == TILE_CLK) {
+                /* Reloj: alterna entre cian brillante (1) y azul oscuro (0) */
+                uint32_t on  = clk_state ? RGB(80, 220, 255) : RGB(40, 80, 110);
+                uint32_t off = clk_state ? RGB(200, 250, 255) : RGB(80, 120, 150);
+                gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, RGB(30, 30, 40));
+                gfx_rect(px + 8, py + 8, CELL_SIZE - 17, CELL_SIZE - 17, on);
+                gfx_rect(px + 14, py + 14, CELL_SIZE - 29, CELL_SIZE - 29, off);
             }
             else if (t == TILE_WIRE) {
                 gfx_rect(px + CELL_SIZE/2 - 4, py + CELL_SIZE/2 - 4, 8, 8, c_core);

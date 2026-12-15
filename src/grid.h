@@ -35,4 +35,6 @@ void       grid_undo(void);
 int        grid_can_undo(void);
 int        grid_undo_count(void);
 
+void grid_swap_types(EntityType a, EntityType b);
+
 #endif
