@@ -8,21 +8,18 @@
 
 #include "audio.h"
 
-/* Declaración externa: audioAddData no está siempre en el header */
-extern int audioAddData(uint32_t portNum, float *data, uint32_t frames, float volume);
-
-#define NUM_BLOCKS    8
-#define BLOCK_SIZE    AUDIO_BLOCK_SAMPLES   /* 256 */
-#define NUM_CHANNELS  2
+#define NUM_BLOCKS    16
 #define SAMPLE_RATE   48000
 
 static u32  audio_port_num = 0;
 static int  audio_ok = 0;
-
-static float out_buffer[BLOCK_SIZE * NUM_CHANNELS] __attribute__((aligned(16)));
+static int  audio_config_ok = 0;
+static audioPortConfig port_config;
 static uint32_t sample_counter = 0;
+static u32 write_pos = 0;
+static int init_filled = 0;
 
-/* Notas y melodía (igual que antes) */
+/* --- Notas y melodía --- */
 static const float NOTES[] = {
     523.25f, 554.37f, 587.33f, 622.25f, 659.25f, 698.46f, 739.99f, 783.99f,
     830.61f, 880.00f, 932.33f, 987.77f,
@@ -44,6 +41,7 @@ static int   last_melody_note = -1;
 static int   last_bass_note = -1;
 static float bass_freq = 130.81f;
 
+/* --- SFX --- */
 typedef struct {
     int      active;
     float    freq_start, freq_end;
@@ -66,52 +64,6 @@ static float triangle_wave(float phase) {
 static float noise_wave(uint32_t *state) {
     *state = *state * 1103515245u + 12345u;
     return ((*state >> 16) & 1) ? 1.0f : -1.0f;
-}
-
-int audio_init(void)
-{
-    if (audio_ok) return 0;
-
-    if (sysModuleLoad(SYSMODULE_AUDIO) < 0) {
-        printf("audio: sysModuleLoad failed\n");
-        return -1;
-    }
-    if (audioInit() < 0) {
-        printf("audio: audioInit failed\n");
-        return -1;
-    }
-
-    audioPortParam param;
-    memset(&param, 0, sizeof(param));
-    param.numChannels = AUDIO_PORT_2CH;      /* 2 canales */
-    param.numBlocks   = NUM_BLOCKS;          /* 8 bloques */
-    param.attrib      = AUDIO_PORT_INITLEVEL; /* nivel inicial */
-
-    if (audioPortOpen(&param, &audio_port_num) < 0) {
-        printf("audio: audioPortOpen failed\n");
-        audioQuit();
-        return -1;
-    }
-    if (audioPortStart(audio_port_num) < 0) {
-        printf("audio: audioPortStart failed\n");
-        audioPortClose(audio_port_num);
-        audioQuit();
-        return -1;
-    }
-
-    audio_ok = 1;
-    printf("audio: OK (port %u)\n", audio_port_num);
-    return 0;
-}
-
-void audio_shutdown(void)
-{
-    if (!audio_ok) return;
-    audioPortStop(audio_port_num);
-    audioPortClose(audio_port_num);
-    audioQuit();
-    sysModuleUnload(SYSMODULE_AUDIO);
-    audio_ok = 0;
 }
 
 static float synth_sample(void)
@@ -173,19 +125,108 @@ static float synth_sample(void)
     return out;
 }
 
-void audio_update(void)
+int audio_init(void)
+{
+    if (audio_ok) return 0;
+
+    if (sysModuleLoad(SYSMODULE_AUDIO) < 0) {
+        printf("audio: sysModuleLoad failed\n");
+        return -1;
+    }
+    if (audioInit() < 0) {
+        printf("audio: audioInit failed\n");
+        return -1;
+    }
+
+    audioPortParam param;
+    memset(&param, 0, sizeof(param));
+    param.numChannels = AUDIO_PORT_2CH;
+    param.numBlocks   = NUM_BLOCKS;
+    param.attrib      = AUDIO_PORT_INITLEVEL;
+    param.level       = 1.0f;
+
+    if (audioPortOpen(&param, &audio_port_num) < 0) {
+        printf("audio: audioPortOpen failed\n");
+        audioQuit();
+        return -1;
+    }
+
+    if (audioGetPortConfig(audio_port_num, &port_config) < 0) {
+        printf("audio: audioGetPortConfig failed\n");
+        audioPortClose(audio_port_num);
+        audioQuit();
+        return -1;
+    }
+    audio_config_ok = 1;
+
+    printf("audio: config blocks=%llu chans=%llu portSize=%u\n",
+           (unsigned long long)port_config.numBlocks,
+           (unsigned long long)port_config.channelCount,
+           port_config.portSize);
+
+    if (audioPortStart(audio_port_num) < 0) {
+        printf("audio: audioPortStart failed\n");
+        audioPortClose(audio_port_num);
+        audioQuit();
+        return -1;
+    }
+
+    audio_ok = 1;
+    write_pos = 0;
+    init_filled = 0;
+    printf("audio: OK (port %u, level=1.0)\n", audio_port_num);
+    return 0;
+}
+
+void audio_shutdown(void)
 {
     if (!audio_ok) return;
+    audioPortStop(audio_port_num);
+    audioPortClose(audio_port_num);
+    audioQuit();
+    sysModuleUnload(SYSMODULE_AUDIO);
+    audio_ok = 0;
+}
 
-    for (int b = 0; b < 3; b++) {
-        for (int s = 0; s < BLOCK_SIZE; s++) {
-            float v = synth_sample();
-            out_buffer[s * 2 + 0] = v;
-            out_buffer[s * 2 + 1] = v;
-            sample_counter++;
+static void fill_block(u32 block_idx)
+{
+    u32 chans = (u32)port_config.channelCount;
+    u32 block_bytes = AUDIO_BLOCK_SAMPLES * chans * sizeof(float);
+    u32 addr = port_config.audioDataStart + block_idx * block_bytes;
+    float *buf = (float*)(uintptr_t)addr;
+
+    for (u32 s = 0; s < AUDIO_BLOCK_SAMPLES; s++) {
+        float v = synth_sample();
+        buf[s * chans + 0] = v;
+        if (chans >= 2) buf[s * chans + 1] = v;
+        sample_counter++;
+    }
+}
+
+void audio_update(void)
+{
+    if (!audio_ok || !audio_config_ok) return;
+
+    u32 num_blocks = (u32)port_config.numBlocks;
+
+    /* Primera llamada: llenar todo el buffer */
+    if (!init_filled) {
+        for (u32 b = 0; b < num_blocks; b++) {
+            fill_block(b);
         }
-        /* Alimentar el puerto de audio */
-        audioAddData(audio_port_num, out_buffer, BLOCK_SIZE, 1.0f);
+        write_pos = 0;
+        init_filled = 1;
+        return;
+    }
+
+    /* Leer el índice de lectura como u64 (dirección almacenada en readIndex) */
+    u64 read_block = *(u64*)(uintptr_t)port_config.readIndex;
+
+    /* Escribir hasta 3 bloques, sin adelantar al bloque que lee el mixer */
+    for (int i = 0; i < 3; i++) {
+        if ((u64)write_pos == read_block) break;   /* buffer lleno */
+        fill_block(write_pos);
+        write_pos = (write_pos + 1) % num_blocks;
     }
 }
 
