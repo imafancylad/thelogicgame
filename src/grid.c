@@ -19,6 +19,7 @@ static int       player_x, player_y;
 static GameState history[MAX_UNDO];
 static int       hist_top = 0;
 static int       hist_count = 0;
+static int       last_move_pushed = 0;
 
 static Entity make(EntityType type, int is_text)
 {
@@ -44,17 +45,16 @@ void grid_reset(void)
         for (int x = 0; x < GRID_W; x++)
             cells[y][x] = make(ENT_EMPTY, 0);
 
-    /* Muros perimetrales */
     for (int x = 0; x < GRID_W; x++) {
-        cells[0][x] = make(ENT_WALL, 0);
+        cells[0][x]          = make(ENT_WALL, 0);
         cells[GRID_H - 1][x] = make(ENT_WALL, 0);
     }
     for (int y = 0; y < GRID_H; y++) {
-        cells[y][0] = make(ENT_WALL, 0);
+        cells[y][0]          = make(ENT_WALL, 0);
         cells[y][GRID_W - 1] = make(ENT_WALL, 0);
     }
 
-    /* ===== GENERADOR A: BABA IS YOU + WALL IS STOP ===== */
+    /* Generador A -> BABA IS YOU + WALL IS STOP */
     circuits_set_tile(1, 1, TILE_GENERATOR);
     circuits_set_tile(2, 1, TILE_WIRE);
     circuits_set_tile(3, 1, TILE_WIRE);
@@ -65,7 +65,7 @@ void grid_reset(void)
     put_rule_h(2, 1, ENT_BABA, ENT_PROP_YOU);
     put_rule_h(2, 8, ENT_WALL, ENT_PROP_STOP);
 
-    /* ===== GENERADOR B: FLAG IS WIN ===== */
+    /* Generador B -> FLAG IS WIN */
     circuits_set_tile(14, 1, TILE_GENERATOR);
     for (int y = 2; y <= 9; y++) circuits_set_tile(14, y, TILE_WIRE);
     circuits_set_tile(13, 9, TILE_WIRE);
@@ -76,43 +76,29 @@ void grid_reset(void)
 
     put_rule_h(8, 9, ENT_FLAG, ENT_PROP_WIN);
 
-    /* ===== PTR + X IS PUSH (fila 5) ===== */
+    /* PTR + X IS PUSH */
     circuits_set_tile(5, 5, TILE_GENERATOR);
     circuits_set_tile(6, 5, TILE_WIRE);
     circuits_set_tile(7, 5, TILE_WIRE);
+    put_rule_h(6, 5, ENT_VAR_X, ENT_PROP_PUSH);
 
-    put_rule_h(6, 5, ENT_VAR_X, ENT_PROP_PUSH);  /* X IS PUSH */
-
-    /* Pedestal PTR con una roca encima: X = ROCK */
     circuits_set_tile(9, 5, TILE_PTR);
-    put(9, 5, ENT_ROCK, 0);
+    put(9, 5, ENT_ROCK, 0);   /* roca sobre el pedestal -> X = ROCK */
 
-    /* ===== CLK 2 + ROCK SWAP LAVA (fila 2) ===== */
-    circuits_set_tile(7, 2, TILE_CLK);
-    circuits_set_tile(8, 2, TILE_WIRE);
-    circuits_set_tile(9, 2, TILE_WIRE);
-    circuits_set_tile(10, 2, TILE_WIRE);
-
-    put(8, 2, ENT_ROCK, 1);
-    put(9, 2, ENT_SWAP, 1);
-    put(10, 2, ENT_LAVA, 1);
-
-    /* ===== FICHA NOT: empújala a la columna 1 para apagar WALL IS STOP ===== */
+    /* Ficha NOT: empújala a la columna 1 para apagar WALL IS STOP */
     put(2, 4, ENT_NOT, 1);
 
-    /* ===== Objetos del mundo ===== */
+    /* Rocas y bandera */
     put(10, 5, ENT_ROCK, 0);
     put(11, 5, ENT_ROCK, 0);
-    put(12, 4, ENT_LAVA, 0);
 
-    /* Bandera encerrada por muros */
+    /* Encierro con muros alrededor de la bandera */
     put(11, 6, ENT_WALL, 0); put(12, 6, ENT_WALL, 0); put(13, 6, ENT_WALL, 0);
     put(11, 7, ENT_WALL, 0);                          put(13, 7, ENT_WALL, 0);
     put(11, 8, ENT_WALL, 0); put(12, 8, ENT_WALL, 0); put(13, 8, ENT_WALL, 0);
 
     put(12, 7, ENT_FLAG, 0);
 
-    /* Jugador */
     player_x = 3;
     player_y = 4;
     cells[player_y][player_x] = make(ENT_BABA, 0);
@@ -172,9 +158,11 @@ static int is_pushable(Entity e)
     if (e.type == ENT_INSULATOR) return 1;
     return (rules_flags_for(e.type) & PROP_PUSH) != 0;
 }
+
 static int is_stop(Entity e)
 {
     if (e.type == ENT_EMPTY) return 0;
+    if (e.is_text) return 0;
     return (rules_flags_for(e.type) & PROP_STOP) != 0;
 }
 
@@ -199,6 +187,8 @@ static int try_push(int x, int y, int dx, int dy)
     return 0;
 }
 
+int grid_last_move_pushed(void) { return last_move_pushed; }
+
 MoveResult grid_move_player(int dx, int dy)
 {
     Entity player = grid_get(player_x, player_y);
@@ -208,6 +198,8 @@ MoveResult grid_move_player(int dx, int dy)
     if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) return MOVE_NONE;
 
     Entity target = grid_get(nx, ny);
+
+    last_move_pushed = 0;
 
     GameState temp;
     memcpy(temp.cells, cells, sizeof(cells));
@@ -222,13 +214,13 @@ MoveResult grid_move_player(int dx, int dy)
         result = MOVE_OK;
     }
     else if (is_stop(target)) return MOVE_NONE;
-    else if (rules_flags_for(target.type) & PROP_WIN) {
+    else if (!target.is_text && (rules_flags_for(target.type) & PROP_WIN)) {
         cells[ny][nx] = player;
         cells[player_y][player_x] = make(ENT_EMPTY, 0);
         player_x = nx; player_y = ny;
         result = MOVE_WIN;
     }
-    else if (rules_flags_for(target.type) & PROP_KILL) {
+    else if (!target.is_text && (rules_flags_for(target.type) & PROP_KILL)) {
         cells[ny][nx] = player;
         cells[player_y][player_x] = make(ENT_EMPTY, 0);
         player_x = nx; player_y = ny;
@@ -240,6 +232,7 @@ MoveResult grid_move_player(int dx, int dy)
             cells[player_y][player_x] = make(ENT_EMPTY, 0);
             player_x = nx; player_y = ny;
             result = MOVE_OK;
+            last_move_pushed = 1;
         }
     }
     else {

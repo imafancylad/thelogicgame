@@ -6,11 +6,12 @@
 #include <sysutil/sysutil.h>
 
 #include "gfx.h"
-#include "input.h"
+#include "font.h"
 #include "grid.h"
 #include "rules.h"
+#include "audio.h"
+#include "input.h"
 #include "circuits.h"
-#include "font.h"
 
 /* Game states */
 #define STATE_PLAY  0
@@ -25,18 +26,22 @@ int main(int argc, char **argv)
 
     /* 1. Initialize graphics (RSX) */
     if (gfx_init() != 0) {
-        printf("FATAL: gfx_init fallo\n");
+        printf("FATAL: gfx_init fail\n");
         return 1;
     }
     printf("[GS] OK\n");
 
     /* 2. Initialize input (Pad) */
     if (input_init() != 0) {
-        printf("FATAL: input_init fallo\n");
+        printf("FATAL: input_init fail\n");
         gfx_shutdown();
         return 1;
     }
     printf("[PAD] OK\n");
+
+    if (audio_init() != 0) {
+        printf("FATAL: audio_init FAIL (game without audio)\n");
+    }
 
     /* 3. Initialize game logic */
     grid_init();
@@ -66,15 +71,17 @@ int main(int argc, char **argv)
             circuits_update_power();
             rules_scan();
             game_state = STATE_PLAY;
+            audio_play_sfx(SFX_RESET);
         }
 
         /* Undo */
         if (input_pressed(BTN_CIRCLE)) {
             if (grid_can_undo()) {
                 grid_undo();
-                circuits_update_power(); /* Recalculate power after undo */
-                rules_scan();            /* Rescan rules */
-                game_state = STATE_PLAY; /* Recover from win/death */
+                circuits_update_power();
+                rules_scan();
+                game_state = STATE_PLAY;
+                audio_play_sfx(SFX_UNDO);
             }
         }
 
@@ -87,11 +94,13 @@ int main(int argc, char **argv)
             if (input_pressed(BTN_UP))    res = grid_move_player( 0, -1);
             if (input_pressed(BTN_DOWN))  res = grid_move_player( 0,  1);
 
-            if (res == MOVE_WIN)  game_state = STATE_WIN;
-            if (res == MOVE_KILL) game_state = STATE_DEAD;
+            if (res == MOVE_WIN)  { game_state = STATE_WIN;  audio_play_sfx(SFX_WIN);  }
+            if (res == MOVE_KILL) { game_state = STATE_DEAD; audio_play_sfx(SFX_KILL); }
 
             /* If movement occurred, update power and rules */
             if (res != MOVE_NONE) {
+                if (grid_last_move_pushed()) audio_play_sfx(SFX_PUSH);
+                else if (res == MOVE_OK)     audio_play_sfx(SFX_MOVE);
                 circuits_tick_turn();
                 circuits_update_power();
                 rules_scan();
@@ -154,10 +163,12 @@ int main(int argc, char **argv)
 
         /* Present the frame */
         gfx_frame_end();
+        audio_update();
     }
 
     /* Cleanup */
     input_shutdown();
     gfx_shutdown();
+    audio_shutdown();
     return 0;
 }
