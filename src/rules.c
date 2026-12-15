@@ -31,7 +31,23 @@ static EntityType subject_type_for(EntityType t)
     }
 }
 
-/* Pares de SWAP activos este turno */
+/* NEW: resolver la variable X mirando el pedestal PTR */
+static EntityType resolve_var_x(void)
+{
+    int px, py;
+    if (!circuits_find_ptr(&px, &py)) return ENT_EMPTY;
+    Entity e = grid_get(px, py);
+    if (e.type == ENT_EMPTY || e.is_text) return ENT_EMPTY;
+    return e.type;
+}
+
+/* NEW: resuelve un sujeto de texto, contemplando X */
+static EntityType resolve_subject(EntityType t)
+{
+    if (t == ENT_VAR_X) return resolve_var_x();
+    return subject_type_for(t);
+}
+
 #define MAX_SWAPS 8
 static EntityType swap_a[MAX_SWAPS];
 static EntityType swap_b[MAX_SWAPS];
@@ -65,7 +81,7 @@ static void scan_line(int x0, int y0, int dx, int dy)
         if (b == ENT_IS) {
             if (!circuits_has_power(x2, y2)) continue;
 
-            EntityType subj = subject_type_for(a);
+            EntityType subj = resolve_subject(a);
             uint16_t   prop = prop_flag_for(c);
 
             if (subj != ENT_EMPTY && prop != 0)
@@ -74,8 +90,8 @@ static void scan_line(int x0, int y0, int dx, int dy)
         else if (b == ENT_SWAP) {
             if (!circuits_has_power(x2, y2)) continue;
 
-            EntityType sa = subject_type_for(a);
-            EntityType sb = subject_type_for(c);
+            EntityType sa = resolve_subject(a);
+            EntityType sb = resolve_subject(c);
 
             if (sa != ENT_EMPTY && sb != ENT_EMPTY)
                 record_swap(sa, sb);
@@ -91,10 +107,8 @@ void rules_scan(void)
     for (int y = 0; y < GRID_H; y++) scan_line(0, y, 1, 0);
     for (int x = 0; x < GRID_W; x++) scan_line(x, 0, 0, 1);
 
-    /* Aplicar los SWAP activos después de escanear */
-    for (int i = 0; i < swap_count; i++) {
+    for (int i = 0; i < swap_count; i++)
         grid_swap_types(swap_a[i], swap_b[i]);
-    }
 }
 
 uint16_t rules_flags_for(EntityType type)

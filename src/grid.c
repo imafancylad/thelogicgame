@@ -76,19 +76,18 @@ void grid_reset(void)
 
     put_rule_h(8, 9, ENT_FLAG, ENT_PROP_WIN);
 
-    /* ===== CLK 1 (abajo izquierda): ROCK IS PUSH ===== */
-    circuits_set_tile(1, 9, TILE_CLK);
-    circuits_set_tile(2, 9, TILE_WIRE);
-    circuits_set_tile(3, 9, TILE_WIRE);
-    circuits_set_tile(4, 9, TILE_WIRE);
-    circuits_set_tile(5, 9, TILE_WIRE);
-    circuits_set_tile(6, 9, TILE_WIRE);
+    /* ===== PTR + X IS PUSH (fila 5) ===== */
+    circuits_set_tile(5, 5, TILE_GENERATOR);
+    circuits_set_tile(6, 5, TILE_WIRE);
+    circuits_set_tile(7, 5, TILE_WIRE);
 
-    put(3, 9, ENT_ROCK, 1);
-    put(4, 9, ENT_IS, 1);
-    put(5, 9, ENT_PROP_PUSH, 1);
+    put_rule_h(6, 5, ENT_VAR_X, ENT_PROP_PUSH);  /* X IS PUSH */
 
-    /* ===== CLK 2 (arriba derecha): ROCK SWAP LAVA ===== */
+    /* Pedestal PTR con una roca encima: X = ROCK */
+    circuits_set_tile(9, 5, TILE_PTR);
+    put(9, 5, ENT_ROCK, 0);
+
+    /* ===== CLK 2 + ROCK SWAP LAVA (fila 2) ===== */
     circuits_set_tile(7, 2, TILE_CLK);
     circuits_set_tile(8, 2, TILE_WIRE);
     circuits_set_tile(9, 2, TILE_WIRE);
@@ -98,15 +97,15 @@ void grid_reset(void)
     put(9, 2, ENT_SWAP, 1);
     put(10, 2, ENT_LAVA, 1);
 
-    /* ===== FICHA NOT: el jugador la empuja al cable de la columna 1 ===== */
-    put(5, 5, ENT_NOT, 1);
+    /* ===== FICHA NOT: empújala a la columna 1 para apagar WALL IS STOP ===== */
+    put(2, 4, ENT_NOT, 1);
 
     /* ===== Objetos del mundo ===== */
     put(10, 5, ENT_ROCK, 0);
     put(11, 5, ENT_ROCK, 0);
-    put(12, 7, ENT_LAVA, 0);
+    put(12, 4, ENT_LAVA, 0);
 
-    /* Bandera encerrada por muros en (12,7) */
+    /* Bandera encerrada por muros */
     put(11, 6, ENT_WALL, 0); put(12, 6, ENT_WALL, 0); put(13, 6, ENT_WALL, 0);
     put(11, 7, ENT_WALL, 0);                          put(13, 7, ENT_WALL, 0);
     put(11, 8, ENT_WALL, 0); put(12, 8, ENT_WALL, 0); put(13, 8, ENT_WALL, 0);
@@ -114,8 +113,8 @@ void grid_reset(void)
     put(12, 7, ENT_FLAG, 0);
 
     /* Jugador */
-    player_x = 7;
-    player_y = 5;
+    player_x = 3;
+    player_y = 4;
     cells[player_y][player_x] = make(ENT_BABA, 0);
 
     hist_top = 0;
@@ -243,6 +242,13 @@ MoveResult grid_move_player(int dx, int dy)
             result = MOVE_OK;
         }
     }
+    else {
+        /* Objeto sin STOP ni PUSH ni WIN/KILL: Baba pasa a través de él */
+        cells[ny][nx] = player;
+        cells[player_y][player_x] = make(ENT_EMPTY, 0);
+        player_x = nx; player_y = ny;
+        result = MOVE_OK;
+    }
 
     if (result != MOVE_NONE) {
         memcpy(history[hist_top].cells, temp.cells, sizeof(cells));
@@ -283,21 +289,31 @@ static uint32_t text_color_for(EntityType t)
         case ENT_PROP_WIN:  return RGB(250, 230, 110);
         case ENT_PROP_KILL: return RGB(220, 80, 120);
         case ENT_NOT:       return RGB(240, 100, 100);
+        case ENT_VAR_X:     return RGB(255, 180, 60);
         default:            return RGB(200, 200, 200);
     }
 }
 
 void grid_draw(void)
 {
-    circuits_draw();
-
+    /* 1. Primero el fondo de todas las celdas */
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
             float px = GRID_OFF_X + x * CELL_SIZE;
             float py = GRID_OFF_Y + y * CELL_SIZE;
-
             uint32_t bg = ((x + y) & 1) ? COL_CELL_A : COL_CELL_B;
             gfx_rect(px, py, CELL_SIZE - 1, CELL_SIZE - 1, bg);
+        }
+    }
+
+    /* 2. Ahora los cables y generadores encima del fondo */
+    circuits_draw();
+
+    /* 3. Finalmente las entidades (Baba, muros, texto, etc.) */
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            float px = GRID_OFF_X + x * CELL_SIZE;
+            float py = GRID_OFF_Y + y * CELL_SIZE;
 
             Entity e = cells[y][x];
             if (e.type == ENT_EMPTY) continue;

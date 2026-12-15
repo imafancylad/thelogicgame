@@ -39,6 +39,21 @@ int circuits_has_power(int x, int y)
 void circuits_tick_turn(void) { clk_state = !clk_state; }
 int  circuits_clk_state(void) { return clk_state; }
 
+/* NEW: localizar el pedestal PTR */
+int circuits_find_ptr(int *px, int *py)
+{
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            if (tiles[y][x] == TILE_PTR) {
+                *px = x;
+                *py = y;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static int is_not_at(int x, int y)
 {
     return grid_get_type(x, y) == ENT_NOT;
@@ -92,7 +107,6 @@ void circuits_update_power(void)
         for (int x = 0; x < GRID_W; x++)
             powered[y][x] = 0;
 
-    /* Fase 1: BFS desde generadores y CLK (si está a 1) */
     queue_head = 0;
     queue_tail = 0;
     for (int y = 0; y < GRID_H; y++) {
@@ -108,7 +122,6 @@ void circuits_update_power(void)
     }
     bfs_propagate();
 
-    /* Fase 2: Evaluar NOTs */
     queue_head = 0;
     queue_tail = 0;
     for (int y = 0; y < GRID_H; y++) {
@@ -151,12 +164,17 @@ void circuits_draw(void)
                 gfx_rect(px + 12, py + 12, CELL_SIZE - 25, CELL_SIZE - 25, RGB(255, 200, 50));
             }
             else if (t == TILE_CLK) {
-                /* Reloj: alterna entre cian brillante (1) y azul oscuro (0) */
                 uint32_t on  = clk_state ? RGB(80, 220, 255) : RGB(40, 80, 110);
                 uint32_t off = clk_state ? RGB(200, 250, 255) : RGB(80, 120, 150);
                 gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, RGB(30, 30, 40));
                 gfx_rect(px + 8, py + 8, CELL_SIZE - 17, CELL_SIZE - 17, on);
                 gfx_rect(px + 14, py + 14, CELL_SIZE - 29, CELL_SIZE - 29, off);
+            }
+            else if (t == TILE_PTR) {
+                /* Pedestal PTR: base oscura + anillo cian */
+                gfx_rect(px + 2, py + 2, CELL_SIZE - 5, CELL_SIZE - 5, RGB(20, 26, 34));
+                gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, RGB(60, 190, 230));
+                gfx_rect(px + 8, py + 8, CELL_SIZE - 17, CELL_SIZE - 17, RGB(16, 22, 30));
             }
             else if (t == TILE_WIRE) {
                 gfx_rect(px + CELL_SIZE/2 - 4, py + CELL_SIZE/2 - 4, 8, 8, c_core);

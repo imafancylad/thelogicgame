@@ -19,6 +19,7 @@ INCLUDES	:=	include
 TITLE		:=	The Logic Game
 APPID		:=	THELOGIC01
 CONTENTID	:=	UP0001-$(APPID)_00-0000000000000000
+SFOXML		:=	$(CURDIR)/sfo.xml
 
 #---------------------------------------------------------------------------------
 CFLAGS		=	-Wall -mcpu=cell $(MACHDEP) $(INCLUDE)

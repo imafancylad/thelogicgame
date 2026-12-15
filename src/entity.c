@@ -31,9 +31,9 @@ int entity_is_property(EntityType t)
 
 int entity_is_text_tile(EntityType t)
 {
-    if (t == ENT_IS || t == ENT_HAS || t == ENT_SWAP) return 1;
-    if (entity_is_subject(t))       return 1;  /* The word BABA is also a text tile */
-    if (entity_is_property(t))      return 1;
+    if (t == ENT_IS || t == ENT_HAS || t == ENT_SWAP || t == ENT_VAR_X) return 1;
+    if (entity_is_subject(t))  return 1;
+    if (entity_is_property(t)) return 1;
     return 0;
 }
 
@@ -57,6 +57,7 @@ const char *entity_label(EntityType t)
         case ENT_SWAP:      return "SWAP";
         case ENT_INSULATOR: return "INSUL";
         case ENT_NOT:       return "NOT";
+        case ENT_VAR_X:     return "X";
         default:            return "";
     }
 }
