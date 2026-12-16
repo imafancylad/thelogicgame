@@ -29,7 +29,7 @@ LDFLAGS		=	$(MACHDEP) -Wl,-Map,$(notdir $@).map
 #---------------------------------------------------------------------------------
 # Librerias (Añadimos Tiny3D al principio)
 #---------------------------------------------------------------------------------
-LIBS	:=	-ltiny3d -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -laudio -lrt -llv2 -lm
+LIBS	:=	-ltiny3d -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -laudio -lrt -llv2 -lm -lsysfs
 
 #---------------------------------------------------------------------------------
 # Añadir portlibs (donde vive Tiny3D) a las rutas de búsqueda

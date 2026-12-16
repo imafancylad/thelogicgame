@@ -24,5 +24,6 @@ int  circuits_clk_state(void);
 int  circuits_find_ptr(int *px, int *py);
 
 void circuits_draw(void);
+void circuits_set_clk_state(int state);
 
 #endif

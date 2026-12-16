@@ -18,5 +18,6 @@ void gfx_shutdown(void);
 void gfx_clear(uint32_t color);
 void gfx_rect(float x, float y, float w, float h, uint32_t color);
 void gfx_frame_end(void);
+void gfx_query_viewport(void);
 
 #endif

@@ -33,6 +33,7 @@ void input_update(void)
 
         /* button[3] contiene CIRCLE (y otros botones de acción) */
         if (pad_data.button[3] & PAD_CTRL_CIRCLE) pad_curr |= BTN_CIRCLE;
+        if (pad_data.button[3] & PAD_CTRL_CROSS)  pad_curr |= BTN_CROSS;
     }
 }
 

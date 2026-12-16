@@ -10,6 +10,7 @@
 #define BTN_RIGHT   0x0020
 #define BTN_UP      0x0010
 #define BTN_DOWN    0x0040
+#define BTN_CROSS   0x4000
 
 int  input_init(void);
 void input_shutdown(void);

@@ -19,29 +19,73 @@ static uint32_t sample_counter = 0;
 static u32 write_pos = 0;
 static int init_filled = 0;
 
-/* --- Notas y melodía --- */
+/* Notas de la melodía: A3 (220Hz) a C6 (1046Hz), cromático.
+   Índices útiles: 12=A4, 15=C5, 19=E5, 22=G5, 24=A5, 26=B5, 27=C6 */
 static const float NOTES[] = {
-    523.25f, 554.37f, 587.33f, 622.25f, 659.25f, 698.46f, 739.99f, 783.99f,
-    830.61f, 880.00f, 932.33f, 987.77f,
-    1046.50f, 1108.73f, 1174.66f, 1244.51f, 1318.51f
+    220.00f, 233.08f, 246.94f,
+    261.63f, 277.18f, 293.66f, 311.13f,
+    329.63f, 349.23f, 369.99f,
+    392.00f, 415.30f, 440.00f,
+    466.16f, 493.88f, 523.25f,
+    554.37f, 587.33f, 622.25f,
+    659.25f, 698.46f, 739.99f,
+    783.99f, 830.61f, 880.00f,
+    932.33f, 987.77f, 1046.50f
 };
 #define NUM_NOTES ((int)(sizeof(NOTES)/sizeof(NOTES[0])))
 
-static const int MELODY[] = { 0, 4, 7, 12, 7, 4, 0, 4, 7, 12, 7, 4, 0, -1, -1, -1 };
+/* Notas de bajo: A1 (55Hz) a A3 (220Hz), cromático.
+   Índices: 8=F2, 10=10=G2, 12=A2, 15=C3, 17=D3, 19=E3 */
+static const float BASS_NOTES[] = {
+    55.00f, 58.27f, 61.74f,
+    65.41f, 69.30f, 73.42f, 77.78f,
+    82.41f, 87.31f, 92.50f,
+    98.00f, 103.83f, 110.00f,
+    116.54f, 123.47f, 130.81f,
+    138.59f, 146.83f, 155.56f,
+    164.81f, 174.61f, 185.00f,
+    196.00f, 207.65f, 220.00f
+};
+#define NUM_BASS_NOTES ((int)(sizeof(BASS_NOTES)/sizeof(BASS_NOTES[0])))
+
+/* Melodía: 4 compases de 8 corcheas. Am - F - G - Am. Loop de 8s. */
+static const int MELODY[] = {
+    /* Bar 1 (Am): A4 C5 E5 A5 G5 E5 C5 E5 */
+    12, 15, 19, 24, 22, 19, 15, 19,
+    /* Bar 2 (F):  F5 A5 C6 A5 G5 F5 E5 D5 */
+    20, 24, 27, 24, 22, 20, 19, 17,
+    /* Bar 3 (G):  G5 B5 A5 G5 F5 E5 D5 C5 */
+    22, 26, 24, 22, 20, 19, 17, 15,
+    /* Bar 4 (Am): A4 C5 E5 A5 _ G5 E5 _ (resolución con silencios) */
+    12, 15, 19, 24, -1, 22, 19, -1,
+};
 #define MELODY_LEN ((int)(sizeof(MELODY)/sizeof(MELODY[0])))
 
-static const int BASS[] = { 0, 0, 0, 0, -5, -5, -5, -5 };
+/* Bajo: patrón tónica-quinta (A2-E3, F2-C3, G2-D3, A2-E3). Loop de 8s. */
+static const int BASS[] = {
+    12, 19, 12, 19,   /* Am */
+     8, 15,  8, 15,   /* F  */
+    10, 17, 10, 17,   /* G  */
+    12, 19, 12, 19,   /* Am */
+};
 #define BASS_LEN ((int)(sizeof(BASS)/sizeof(BASS[0])))
 
-#define NOTE_DURATION 12000
+/* Pad: quintas sostenidas de cada acorde (E4, C4, D4, E4). 2s cada una. */
+static const int PAD[] = { 7, 3, 5, 7 };
+#define PAD_LEN ((int)(sizeof(PAD)/sizeof(PAD[0])))
+
+#define MELODY_DURATION  12000   /* 0.25s = corchea a 120 BPM */
+#define BASS_DURATION    24000   /* 0.5s  = negra a 120 BPM */
+#define PAD_DURATION     96000   /* 2.0s  = compás entero */
 
 static float melody_phase = 0.0f;
 static float bass_phase = 0.0f;
+static float pad_phase = 0.0f;
 static int   last_melody_note = -1;
 static int   last_bass_note = -1;
-static float bass_freq = 130.81f;
+static int   last_pad_note = -1;
 
-/* --- SFX --- */
+/* === SFX === */
 typedef struct {
     int      active;
     float    freq_start, freq_end;
@@ -70,41 +114,70 @@ static float synth_sample(void)
 {
     float out = 0.0f;
 
-    /* Melodía */
+    /* === MELODÍA (square, corcheas) === */
     {
-        uint32_t note_idx = sample_counter / NOTE_DURATION;
-        int mel_idx = (int)(note_idx % MELODY_LEN);
-        int note = MELODY[mel_idx];
+        uint32_t note_idx = sample_counter / MELODY_DURATION;
+        int idx = (int)(note_idx % MELODY_LEN);
+        if (idx != last_melody_note) {
+            melody_phase = 0.0f;
+            last_melody_note = idx;
+        }
+        int note = MELODY[idx];
         if (note >= 0 && note < NUM_NOTES) {
-            if (mel_idx != last_melody_note) {
-                melody_phase = 0.0f;
-                last_melody_note = mel_idx;
-            }
             float freq = NOTES[note];
             melody_phase += freq / (float)SAMPLE_RATE;
             if (melody_phase >= 1.0f) melody_phase -= 1.0f;
-            uint32_t note_pos = sample_counter % NOTE_DURATION;
-            float env = 1.0f - (float)note_pos / (float)NOTE_DURATION;
+            uint32_t note_pos = sample_counter % MELODY_DURATION;
+            float env = 1.0f - (float)note_pos / (float)MELODY_DURATION;
             env = env * env;
-            out += square_wave(melody_phase) * env * 0.12f;
+            out += square_wave(melody_phase) * env * 0.11f;
         }
     }
 
-    /* Bajo */
+    /* === BAJO (triangle, negras) === */
     {
-        uint32_t bass_idx = sample_counter / (NOTE_DURATION * 2);
-        int bidx = (int)(bass_idx % BASS_LEN);
-        int bnote = BASS[bidx];
-        if (bidx != last_bass_note) {
-            bass_freq = NOTES[0] * powf(2.0f, (float)bnote / 12.0f) * 0.25f;
-            last_bass_note = bidx;
+        uint32_t note_idx = sample_counter / BASS_DURATION;
+        int idx = (int)(note_idx % BASS_LEN);
+        if (idx != last_bass_note) {
+            bass_phase = 0.0f;
+            last_bass_note = idx;
         }
-        bass_phase += bass_freq / (float)SAMPLE_RATE;
-        if (bass_phase >= 1.0f) bass_phase -= 1.0f;
-        out += triangle_wave(bass_phase) * 0.10f;
+        int note = BASS[idx];
+        if (note >= 0 && note < NUM_BASS_NOTES) {
+            float freq = BASS_NOTES[note];
+            bass_phase += freq / (float)SAMPLE_RATE;
+            if (bass_phase >= 1.0f) bass_phase -= 1.0f;
+            uint32_t note_pos = sample_counter % BASS_DURATION;
+            float env = 1.0f - (float)note_pos / (float)BASS_DURATION;
+            env = env * env;
+            out += triangle_wave(bass_phase) * env * 0.14f;
+        }
     }
 
-    /* SFX */
+    /* === PAD (triangle, sostenido, quintas del acorde) === */
+    {
+        uint32_t note_idx = sample_counter / PAD_DURATION;
+        int idx = (int)(note_idx % PAD_LEN);
+        if (idx != last_pad_note) {
+            pad_phase = 0.0f;
+            last_pad_note = idx;
+        }
+        int note = PAD[idx];
+        if (note >= 0 && note < NUM_NOTES) {
+            float freq = NOTES[note];
+            pad_phase += freq / (float)SAMPLE_RATE;
+            if (pad_phase >= 1.0f) pad_phase -= 1.0f;
+            uint32_t note_pos = sample_counter % PAD_DURATION;
+            float env = 1.0f;
+            if (note_pos < 24000)
+                env = (float)note_pos / 24000.0f;
+            if (note_pos > PAD_DURATION - 24000)
+                env = (float)(PAD_DURATION - note_pos) / 24000.0f;
+            out += triangle_wave(pad_phase) * env * 0.07f;
+        }
+    }
+
+    /* === SFX === */
     for (int i = 0; i < MAX_SFX; i++) {
         if (!sfx[i].active) continue;
         float progress = sfx[i].elapsed / sfx[i].duration;
@@ -150,7 +223,6 @@ int audio_init(void)
         audioQuit();
         return -1;
     }
-
     if (audioGetPortConfig(audio_port_num, &port_config) < 0) {
         printf("audio: audioGetPortConfig failed\n");
         audioPortClose(audio_port_num);
@@ -174,7 +246,7 @@ int audio_init(void)
     audio_ok = 1;
     write_pos = 0;
     init_filled = 0;
-    printf("audio: OK (port %u, level=1.0)\n", audio_port_num);
+    printf("audio: OK (port %u)\n", audio_port_num);
     return 0;
 }
 
@@ -206,25 +278,17 @@ static void fill_block(u32 block_idx)
 void audio_update(void)
 {
     if (!audio_ok || !audio_config_ok) return;
-
     u32 num_blocks = (u32)port_config.numBlocks;
 
-    /* Primera llamada: llenar todo el buffer */
     if (!init_filled) {
-        for (u32 b = 0; b < num_blocks; b++) {
-            fill_block(b);
-        }
+        for (u32 b = 0; b < num_blocks; b++) fill_block(b);
         write_pos = 0;
         init_filled = 1;
         return;
     }
-
-    /* Leer el índice de lectura como u64 (dirección almacenada en readIndex) */
     u64 read_block = *(u64*)(uintptr_t)port_config.readIndex;
-
-    /* Escribir hasta 3 bloques, sin adelantar al bloque que lee el mixer */
     for (int i = 0; i < 3; i++) {
-        if ((u64)write_pos == read_block) break;   /* buffer lleno */
+        if ((u64)write_pos == read_block) break;
         fill_block(write_pos);
         write_pos = (write_pos + 1) % num_blocks;
     }
@@ -237,7 +301,6 @@ void audio_play_sfx(int id)
 
     for (int i = 0; i < MAX_SFX; i++) {
         if (sfx[i].active) continue;
-
         sfx[i].active      = 1;
         sfx[i].elapsed     = 0.0f;
         sfx[i].phase       = 0.0f;

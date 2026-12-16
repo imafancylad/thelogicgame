@@ -4,6 +4,7 @@
 #include "gfx.h"
 #include "font.h"
 #include "rules.h"
+#include "levels.h"
 #include "circuits.h"
 
 #define MAX_UNDO 50
@@ -12,6 +13,7 @@ typedef struct {
     Entity cells[GRID_H][GRID_W];
     int    player_x;
     int    player_y;
+    int    clk_state;
 } GameState;
 
 static Entity    cells[GRID_H][GRID_W];
@@ -39,75 +41,31 @@ static void put_rule_h(int x, int y, EntityType subj, EntityType prop)
 
 void grid_reset(void)
 {
-    circuits_reset();
+    levels_load_current();
+}
 
+void grid_init(void)
+{
+    levels_load_current();
+}
+
+void grid_clear(void)
+{
     for (int y = 0; y < GRID_H; y++)
         for (int x = 0; x < GRID_W; x++)
             cells[y][x] = make(ENT_EMPTY, 0);
-
-    for (int x = 0; x < GRID_W; x++) {
-        cells[0][x]          = make(ENT_WALL, 0);
-        cells[GRID_H - 1][x] = make(ENT_WALL, 0);
-    }
-    for (int y = 0; y < GRID_H; y++) {
-        cells[y][0]          = make(ENT_WALL, 0);
-        cells[y][GRID_W - 1] = make(ENT_WALL, 0);
-    }
-
-    /* Generador A -> BABA IS YOU + WALL IS STOP */
-    circuits_set_tile(1, 1, TILE_GENERATOR);
-    circuits_set_tile(2, 1, TILE_WIRE);
-    circuits_set_tile(3, 1, TILE_WIRE);
-    for (int y = 2; y <= 8; y++) circuits_set_tile(1, y, TILE_WIRE);
-    circuits_set_tile(2, 8, TILE_WIRE);
-    circuits_set_tile(3, 8, TILE_WIRE);
-
-    put_rule_h(2, 1, ENT_BABA, ENT_PROP_YOU);
-    put_rule_h(2, 8, ENT_WALL, ENT_PROP_STOP);
-
-    /* Generador B -> FLAG IS WIN */
-    circuits_set_tile(14, 1, TILE_GENERATOR);
-    for (int y = 2; y <= 9; y++) circuits_set_tile(14, y, TILE_WIRE);
-    circuits_set_tile(13, 9, TILE_WIRE);
-    circuits_set_tile(12, 9, TILE_WIRE);
-    circuits_set_tile(11, 9, TILE_WIRE);
-    circuits_set_tile(10, 9, TILE_WIRE);
-    circuits_set_tile(9,  9, TILE_WIRE);
-
-    put_rule_h(8, 9, ENT_FLAG, ENT_PROP_WIN);
-
-    /* PTR + X IS PUSH */
-    circuits_set_tile(5, 5, TILE_GENERATOR);
-    circuits_set_tile(6, 5, TILE_WIRE);
-    circuits_set_tile(7, 5, TILE_WIRE);
-    put_rule_h(6, 5, ENT_VAR_X, ENT_PROP_PUSH);
-
-    circuits_set_tile(9, 5, TILE_PTR);
-    put(9, 5, ENT_ROCK, 0);   /* roca sobre el pedestal -> X = ROCK */
-
-    /* Ficha NOT: empújala a la columna 1 para apagar WALL IS STOP */
-    put(2, 4, ENT_NOT, 1);
-
-    /* Rocas y bandera */
-    put(10, 5, ENT_ROCK, 0);
-    put(11, 5, ENT_ROCK, 0);
-
-    /* Encierro con muros alrededor de la bandera */
-    put(11, 6, ENT_WALL, 0); put(12, 6, ENT_WALL, 0); put(13, 6, ENT_WALL, 0);
-    put(11, 7, ENT_WALL, 0);                          put(13, 7, ENT_WALL, 0);
-    put(11, 8, ENT_WALL, 0); put(12, 8, ENT_WALL, 0); put(13, 8, ENT_WALL, 0);
-
-    put(12, 7, ENT_FLAG, 0);
-
-    player_x = 3;
-    player_y = 4;
-    cells[player_y][player_x] = make(ENT_BABA, 0);
-
     hist_top = 0;
     hist_count = 0;
+    player_x = 1;
+    player_y = 1;
 }
 
-void grid_init(void) { grid_reset(); }
+void grid_set_player(int x, int y)
+{
+    if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return;
+    player_x = x;
+    player_y = y;
+}
 
 Entity grid_get(int x, int y)
 {
@@ -136,6 +94,7 @@ void grid_undo(void)
     memcpy(cells, history[hist_top].cells, sizeof(cells));
     player_x = history[hist_top].player_x;
     player_y = history[hist_top].player_y;
+    circuits_set_clk_state(history[hist_top].clk_state);
 }
 
 void grid_swap_types(EntityType a, EntityType b)
@@ -244,6 +203,7 @@ MoveResult grid_move_player(int dx, int dy)
     }
 
     if (result != MOVE_NONE) {
+        temp.clk_state = circuits_clk_state();
         memcpy(history[hist_top].cells, temp.cells, sizeof(cells));
         history[hist_top].player_x = temp.player_x;
         history[hist_top].player_y = temp.player_y;

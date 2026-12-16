@@ -9,17 +9,20 @@
 #define GRID_OFF_X  0
 #define GRID_OFF_Y  4
 
-/* Result of a movement attempt */
 typedef enum {
-    MOVE_NONE = 0,  /* Did not move (blocked) */
-    MOVE_OK,        /* Normal movement */
-    MOVE_WIN,       /* Stepped on an entity with PROP_WIN */
-    MOVE_KILL       /* Stepped on an entity with PROP_KILL */
+    MOVE_NONE = 0,
+    MOVE_OK,
+    MOVE_WIN,
+    MOVE_KILL
 } MoveResult;
 
 void       grid_init(void);
 void       grid_reset(void);
 void       grid_draw(void);
+
+void       grid_clear(void);
+void       grid_set_player(int x, int y);
+void       grid_swap_types(EntityType a, EntityType b);
 
 MoveResult grid_move_player(int dx, int dy);
 
@@ -34,8 +37,6 @@ int        grid_player_y(void);
 void       grid_undo(void);
 int        grid_can_undo(void);
 int        grid_undo_count(void);
-
-void grid_swap_types(EntityType a, EntityType b);
-int grid_last_move_pushed(void);
+int        grid_last_move_pushed(void);
 
 #endif

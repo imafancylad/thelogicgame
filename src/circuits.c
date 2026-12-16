@@ -38,6 +38,7 @@ int circuits_has_power(int x, int y)
 
 void circuits_tick_turn(void) { clk_state = !clk_state; }
 int  circuits_clk_state(void) { return clk_state; }
+void circuits_set_clk_state(int state) { clk_state = state ? 1 : 0; }
 
 /* NEW: localizar el pedestal PTR */
 int circuits_find_ptr(int *px, int *py)
