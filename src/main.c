@@ -46,6 +46,7 @@ int main(int argc, char **argv)
     grid_init();
     circuits_update_power();
     rules_scan();
+    audio_set_music(MUSIC_NORMAL);
 
     int running = 1;
 
@@ -91,7 +92,7 @@ int main(int argc, char **argv)
             gfx_text(140,  90, "THE LOGIC GAME", RGB(80, 230, 150), 5);
 
             /* Subtitulo */
-            gfx_text(220, 170, "PUZZLE GAME FOR PS3, hazme ya el unicornio joder", RGB(200, 200, 210), 2);
+            gfx_text(220, 170, "PUZZLE GAME FOR PLAYSTATION 3", RGB(200, 200, 210), 2);
 
             /* Linea decorativa */
             gfx_rect(100, 220, 440, 3, RGB(80, 230, 150));

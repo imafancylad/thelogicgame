@@ -4,7 +4,9 @@
 #include "grid.h"
 #include "circuits.h"
 
-static uint16_t type_flags[ENT_TYPE_COUNT];
+static uint16_t   type_flags[ENT_TYPE_COUNT];
+static uint16_t   not_flags[ENT_TYPE_COUNT];
+static EntityType has_type[ENT_TYPE_COUNT];
 
 static uint16_t prop_flag_for(EntityType t)
 {
@@ -31,7 +33,7 @@ static EntityType subject_type_for(EntityType t)
     }
 }
 
-/* NEW: resolver la variable X mirando el pedestal PTR */
+/* Resolver la variable X mirando el pedestal PTR */
 static EntityType resolve_var_x(void)
 {
     int px, py;
@@ -41,7 +43,7 @@ static EntityType resolve_var_x(void)
     return e.type;
 }
 
-/* NEW: resuelve un sujeto de texto, contemplando X */
+/* Resuelve un sujeto de texto, contemplando X */
 static EntityType resolve_subject(EntityType t)
 {
     if (t == ENT_VAR_X) return resolve_var_x();
@@ -87,6 +89,15 @@ static void scan_line(int x0, int y0, int dx, int dy)
             if (subj != ENT_EMPTY && prop != 0)
                 type_flags[subj] |= prop;
         }
+        else if (b == ENT_NOT) {
+            if (!circuits_has_power(x2, y2)) continue;
+
+            EntityType subj = resolve_subject(a);
+            uint16_t   prop = prop_flag_for(c);
+
+            if (subj != ENT_EMPTY && prop != 0)
+                not_flags[subj] |= prop;
+        }
         else if (b == ENT_SWAP) {
             if (!circuits_has_power(x2, y2)) continue;
 
@@ -96,16 +107,33 @@ static void scan_line(int x0, int y0, int dx, int dy)
             if (sa != ENT_EMPTY && sb != ENT_EMPTY)
                 record_swap(sa, sb);
         }
+        else if (b == ENT_HAS) {
+            if (!circuits_has_power(x2, y2)) continue;
+
+            EntityType sa = resolve_subject(a);
+            EntityType sb = resolve_subject(c);
+
+            if (sa != ENT_EMPTY && sb != ENT_EMPTY)
+                has_type[sa] = sb;
+        }
     }
 }
 
 void rules_scan(void)
 {
-    for (int i = 0; i < ENT_TYPE_COUNT; i++) type_flags[i] = 0;
+    for (int i = 0; i < ENT_TYPE_COUNT; i++) {
+        type_flags[i] = 0;
+        not_flags[i]  = 0;
+        has_type[i]   = ENT_EMPTY;
+    }
     swap_count = 0;
 
     for (int y = 0; y < GRID_H; y++) scan_line(0, y, 1, 0);
     for (int x = 0; x < GRID_W; x++) scan_line(x, 0, 0, 1);
+
+    /* Aplicar negaciones NOT por encima de las reglas positivas */
+    for (int i = 0; i < ENT_TYPE_COUNT; i++)
+        type_flags[i] &= ~not_flags[i];
 
     for (int i = 0; i < swap_count; i++)
         grid_swap_types(swap_a[i], swap_b[i]);
@@ -117,9 +145,15 @@ uint16_t rules_flags_for(EntityType type)
     return type_flags[type];
 }
 
+EntityType rules_has_for(EntityType type)
+{
+    if (type < 0 || type >= ENT_TYPE_COUNT) return ENT_EMPTY;
+    return has_type[type];
+}
+
 void rules_debug_print(void)
 {
     for (int i = 1; i < ENT_TYPE_COUNT; i++)
-        if (type_flags[i])
-            printf("rule: type=%d flags=0x%x\n", i, type_flags[i]);
+        if (type_flags[i] || has_type[i] != ENT_EMPTY)
+            printf("rule: type=%d flags=0x%x has=%d\n", i, type_flags[i], has_type[i]);
 }
