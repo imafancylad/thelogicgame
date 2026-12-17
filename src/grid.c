@@ -110,6 +110,19 @@ void grid_swap_types(EntityType a, EntityType b)
     }
 }
 
+void grid_transform_type(EntityType from, EntityType to)
+{
+    if (from == to || from == ENT_EMPTY || to == ENT_EMPTY) return;
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            if (cells[y][x].is_text) continue;
+            if (cells[y][x].type == from) {
+                cells[y][x].type = to;
+            }
+        }
+    }
+}
+
 static int is_pushable(Entity e)
 {
     if (e.type == ENT_EMPTY) return 0;
@@ -125,20 +138,38 @@ static int is_stop(Entity e)
     return (rules_flags_for(e.type) & PROP_STOP) != 0;
 }
 
+static int is_sink(Entity e)
+{
+    if (e.type == ENT_EMPTY) return 0;
+    if (e.is_text) return 0;
+    return (rules_flags_for(e.type) & PROP_SINK) != 0;
+}
+
 static int try_push(int x, int y, int dx, int dy)
 {
     int nx = x + dx, ny = y + dy;
+    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) return 0;
+
+    Entity mover  = grid_get(x, y);
     Entity target = grid_get(nx, ny);
 
     if (target.type == ENT_EMPTY) {
-        cells[ny][nx] = cells[y][x];
+        cells[ny][nx] = mover;
         cells[y][x] = make(ENT_EMPTY, 0);
         return 1;
     }
+
+    /* Hundimiento: si la casilla destino es SINK o el objeto empujado es SINK (y no es texto) */
+    if (!target.is_text && !mover.is_text && (is_sink(target) || is_sink(mover))) {
+        cells[ny][nx] = make(ENT_EMPTY, 0);
+        cells[y][x]   = make(ENT_EMPTY, 0);
+        return 1;
+    }
+
     if (is_stop(target)) return 0;
     if (is_pushable(target)) {
         if (try_push(nx, ny, dx, dy)) {
-            cells[ny][nx] = cells[y][x];
+            cells[ny][nx] = mover;
             cells[y][x] = make(ENT_EMPTY, 0);
             return 1;
         }
@@ -148,10 +179,30 @@ static int try_push(int x, int y, int dx, int dy)
 
 int grid_last_move_pushed(void) { return last_move_pushed; }
 
+/* Si el jugador cambio de cuerpo (ej. ROCK IS YOU), sincroniza player_x/player_y */
+static void sync_player_pos(void)
+{
+    Entity cur = grid_get(player_x, player_y);
+    if (!cur.is_text && cur.type != ENT_EMPTY && (rules_flags_for(cur.type) & PROP_YOU))
+        return;
+
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
+            Entity e = cells[y][x];
+            if (!e.is_text && e.type != ENT_EMPTY && (rules_flags_for(e.type) & PROP_YOU)) {
+                player_x = x;
+                player_y = y;
+                return;
+            }
+        }
+    }
+}
+
 MoveResult grid_move_player(int dx, int dy)
 {
+    sync_player_pos();
     Entity player = grid_get(player_x, player_y);
-    if (!(rules_flags_for(player.type) & PROP_YOU)) return MOVE_NONE;
+    if (player.is_text || !(rules_flags_for(player.type) & PROP_YOU)) return MOVE_NONE;
 
     int nx = player_x + dx, ny = player_y + dy;
     if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) return MOVE_NONE;
@@ -194,8 +245,15 @@ MoveResult grid_move_player(int dx, int dy)
             last_move_pushed = 1;
         }
     }
+    else if (is_sink(target)) {
+        /* Si el jugador pisa un objeto SINK sin haberlo empujado antes, se hunde */
+        cells[ny][nx] = make(ENT_EMPTY, 0);
+        cells[player_y][player_x] = make(ENT_EMPTY, 0);
+        player_x = nx; player_y = ny;
+        result = MOVE_KILL;
+    }
     else {
-        /* Objeto sin STOP ni PUSH ni WIN/KILL: Baba pasa a través de él */
+        /* Objeto sin STOP ni PUSH ni WIN/KILL/SINK: Baba pasa a través de él */
         cells[ny][nx] = player;
         cells[player_y][player_x] = make(ENT_EMPTY, 0);
         player_x = nx; player_y = ny;
@@ -241,6 +299,7 @@ static uint32_t text_color_for(EntityType t)
         case ENT_PROP_PUSH: return RGB(240, 170, 70);
         case ENT_PROP_WIN:  return RGB(250, 230, 110);
         case ENT_PROP_KILL: return RGB(220, 80, 120);
+        case ENT_PROP_SINK: return RGB(70, 170, 240);
         case ENT_NOT:       return RGB(240, 100, 100);
         case ENT_VAR_X:     return RGB(255, 180, 60);
         default:            return RGB(200, 200, 200);

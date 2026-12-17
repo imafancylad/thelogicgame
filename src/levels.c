@@ -236,7 +236,7 @@ typedef struct {
     "W..............W\n" \
     "W..............W\n" \
     "W..............W\n" \
-    "W..B........F..W\n" \
+    "W..B.........F.W\n" \
     "W..............W\n" \
     "W..............W\n" \
     "W.fin..........W\n" \
@@ -356,6 +356,296 @@ typedef struct {
     "...-............\n" \
     "................\n"
 
+/* ===== L12: LAVA DOMESTICA =====
+   Un muro de lava 'L' cierra el paso y 'lik' (LAVA IS KILL) esta encendido.
+   Empuja el bloque 'k' hacia la derecha para sacarlo del cable en (4,8):
+   LAVA IS KILL se apaga y puedes cruzar la lava sin morir.
+*/
+#define L12_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy....L.....W\n" \
+    "W........L.....W\n" \
+    "W........L.....W\n" \
+    "W........L.....W\n" \
+    "W..B.....L..F..W\n" \
+    "W........L.....W\n" \
+    "W........L.....W\n" \
+    "W.lik....L.....W\n" \
+    "W.fin....L.....W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L12_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n"
+
+/* ===== L13: CUERPO PRESTADO =====
+   La bandera 'F' esta tras un muro cerrado (WALL IS STOP), pero al otro lado
+   hay una roca 'R' en (12,5).
+   1. Empuja la roca de (5,5) a la lava en (8,5) (ROCK IS SINK) para cruzar.
+   2. Coge el bloque 'y' (YOU) en (11,3) y llevalo al cable de arriba en (4,2)
+      para formar 'riy' (ROCK IS YOU) y controlar la roca del otro lado hasta 'F'.
+*/
+#define L13_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy...L..W...W\n" \
+    "W.ri....L..W...W\n" \
+    "W.......L.yW...W\n" \
+    "W.......L..W...W\n" \
+    "W.B..R..L..WR.FW\n" \
+    "W.......L..W...W\n" \
+    "W.rip...L..W...W\n" \
+    "W.rio...L..W...W\n" \
+    "W.fin.wit..W...W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L13_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...---G--.......\n" \
+    "................\n"
+
+/* ===== L14: RELOJ DOBLE =====
+   Un muro 'W' divide la sala en x=8 con 'wit' (WALL IS STOP) en el reloj 'C' de arriba,
+   y 'f!n' (FLAG NOT WIN) en el reloj 'C' de abajo.
+   Mide tus pasos para cruzar x=8 en un turno sin STOP y pisar 'F' en un turno sin NOT WIN.
+*/
+#define L14_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy...W......W\n" \
+    "W.wit...W......W\n" \
+    "W.......W......W\n" \
+    "W.......W......W\n" \
+    "W..B....W...F..W\n" \
+    "W.......W......W\n" \
+    "W.......W......W\n" \
+    "W.fin...W......W\n" \
+    "W.f!n...W......W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L14_FLR \
+    "................\n" \
+    ".G--............\n" \
+    ".C--............\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    ".G--............\n" \
+    ".C--............\n" \
+    "................\n"
+
+/* ===== L15: AISLANTE CRUZADO =====
+   Dos barreras seguidas: muro 'W' en x=7 (WALL IS STOP) y lava 'L' en x=10 (LAVA IS KILL).
+   Solo hay un aislante 'I' en (3,4).
+   1. Empujalo a (3,3) para cortar el cable de 'wit' y cruzar el muro.
+   2. Rodealo y bajalo hasta (3,8) para cortar el cable de 'lik' y cruzar la lava.
+*/
+#define L15_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy..W..L....W\n" \
+    "W......W..L....W\n" \
+    "W.wit..W..L....W\n" \
+    "W..I...W..L....W\n" \
+    "W.B....W..L..F.W\n" \
+    "W......W..L....W\n" \
+    "W......W..L....W\n" \
+    "W.lik..W..L....W\n" \
+    "W.fin..W..L....W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L15_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "................\n"
+
+/* ===== L16: PEDESTAL DE LAVA =====
+   Una barrera de lava 'L' en x=9 bloquea el paso, y una lava 'L' en (6,3) esta
+   encima del pedestal 'P'. Como 'xip' (X IS PUSH) esta activo, la lava se puede empujar.
+   Empuja la lava de (6,3) fuera del pedestal 'P': X pasa a EMPTY, la lava deja
+   de bloquear y (como no hay LAVA IS KILL) puedes atravesarla hasta la bandera.
+*/
+#define L16_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy....L.....W\n" \
+    "W........L.....W\n" \
+    "W.....L..L.....W\n" \
+    "W........L.....W\n" \
+    "W..B.....L..F..W\n" \
+    "W........L.....W\n" \
+    "W........L.....W\n" \
+    "W.xip....L.....W\n" \
+    "W.fin....L.....W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L16_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-..P.........\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n"
+
+/* ===== L17: ALQUIMIA INVERSA =====
+   Una fila vertical de rocas 'R' en x=8 bloquea el paso porque 'rit' (ROCK IS STOP)
+   esta encendido, mientras que WALL NO tiene STOP.
+   Empuja el bloque 'r' en (5,8) hacia la izquierda para completar 'wsr' (WALL SWAP ROCK)
+   en el cable: las rocas se convierten en muros atravesables y llegas a 'F'.
+*/
+#define L17_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy...R......W\n" \
+    "W.......R......W\n" \
+    "W.......R......W\n" \
+    "W.......R......W\n" \
+    "W..B....R...F..W\n" \
+    "W.......R......W\n" \
+    "W.rit...R......W\n" \
+    "W.ws.r..R......W\n" \
+    "W.fin...R......W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L17_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n"
+
+/* ===== L18: PASO SINCRONIZADO =====
+   Un rio de lava 'L' en x=8 con 'lik' (LAVA IS KILL) y 'rio' (ROCK IS SINK).
+   Pero 'rip' (ROCK IS PUSH) esta conectado al reloj 'C': solo puedes empujar
+   la roca 'R' en los turnos en los que el reloj enciende 'rip'.
+*/
+#define L18_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy...L......W\n" \
+    "W.lik...L......W\n" \
+    "W.rio...L......W\n" \
+    "W.......L......W\n" \
+    "W.B..R..L...F..W\n" \
+    "W.......L......W\n" \
+    "W.......L......W\n" \
+    "W.fin...L......W\n" \
+    "W.rip...L......W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L18_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    ".G--............\n" \
+    ".C--............\n" \
+    "................\n"
+
+/* ===== L19: DOBLE IDENTIDAD =====
+   El pedestal 'P' en (10,5) esta rodeado de lava mortal (LAVA IS KILL),
+   y una lava 'L' en (6,5) bloquea el pasillo con 'xip' (X IS PUSH) apagado.
+   1. Empuja 'p' en (5,8) hacia la izquierda para encender 'xip' -> empuja la lava
+      del pasillo encima del pedestal 'P'.
+   2. Como 'xio' (X IS SINK) se activa al estar L en P, pisa una lava para abrir paso,
+      desactiva 'xip' y subete tu mismo al pedestal 'P' con 'xin' (X IS WIN) para ganar.
+*/
+#define L19_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy..........W\n" \
+    "W.xin..........W\n" \
+    "W.xio..........W\n" \
+    "W........LLL...W\n" \
+    "W.B..L...L.L...W\n" \
+    "W........LLL...W\n" \
+    "W.lik..........W\n" \
+    "W.xi.p.........W\n" \
+    "W..............W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L19_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-......P.....\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n"
+
+/* ===== L20: NUCLEO LOGICO =====
+   Gran final en 3 camaras:
+   1. Empuja el aislante 'I' en (3,4) hacia arriba (3,3) para cortar 'wit' (WALL IS STOP)
+      y entrar en la segunda camara.
+   2. Empuja la roca 'R' en (7,5) dentro del rio de lava en (10,5) (ROCK IS SINK).
+   3. Cruza a la tercera camara, coge el bloque 'n' (WIN) de (13,3) y bajalo a (13,8)
+      para completar 'fin' (FLAG IS WIN) en el cable y tocar la bandera 'F'.
+*/
+#define L20_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy.W...L....W\n" \
+    "W.....W...L....W\n" \
+    "W.wit.W...L..n.W\n" \
+    "W..I..W...L....W\n" \
+    "W.B...W.R.L....W\n" \
+    "W.....W...L....W\n" \
+    "W.rip.W...L..F.W\n" \
+    "W.rio.W...L.fi.W\n" \
+    "W.lik.W...L....W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L20_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n" \
+    "................\n" \
+    ".G--............\n" \
+    "...--------G--..\n" \
+    "...-............\n" \
+    "................\n"
+
 static const Level LEVELS[] = {
     { "Reglas basicas",       L1_ENT,  L1_FLR  },
     { "Empuja el texto",      L2_ENT,  L2_FLR  },
@@ -368,6 +658,15 @@ static const Level LEVELS[] = {
     { "Caja sorpresa",        L9_ENT,  L9_FLR  },
     { "Identidad propia",     L10_ENT, L10_FLR },
     { "El gran cortocircuito",L11_ENT, L11_FLR },
+    { "Lava domestica",       L12_ENT, L12_FLR },
+    { "Cuerpo prestado",      L13_ENT, L13_FLR },
+    { "Reloj doble",          L14_ENT, L14_FLR },
+    { "Aislante cruzado",     L15_ENT, L15_FLR },
+    { "Pedestal de lava",     L16_ENT, L16_FLR },
+    { "Alquimia inversa",     L17_ENT, L17_FLR },
+    { "Paso sincronizado",    L18_ENT, L18_FLR },
+    { "Doble identidad",      L19_ENT, L19_FLR },
+    { "Nucleo logico",        L20_ENT, L20_FLR },
 };
 
 #define NUM_LEVELS ((int)(sizeof(LEVELS)/sizeof(LEVELS[0])))
@@ -452,9 +751,9 @@ int levels_load(int idx)
     parse_entities(LEVELS[idx].entities);
 
     /* Selección de música según el nivel (idx empieza en 0) */
-    if (idx >= 7) {
+    if (idx >= 13) {
         audio_set_music(MUSIC_FINAL);    /* Niveles 8 al 11 */
-    } else if (idx >= 3) {
+    } else if (idx >= 5) {
         audio_set_music(MUSIC_MYSTERY);  /* Niveles 4 al 7 */
     } else {
         audio_set_music(MUSIC_NORMAL);   /* Niveles 1 al 3 */

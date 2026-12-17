@@ -23,6 +23,7 @@ void       grid_draw(void);
 void       grid_clear(void);
 void       grid_set_player(int x, int y);
 void       grid_swap_types(EntityType a, EntityType b);
+void       grid_transform_type(EntityType from, EntityType to);
 
 MoveResult grid_move_player(int dx, int dy);
 

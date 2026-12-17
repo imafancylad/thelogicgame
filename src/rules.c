@@ -86,9 +86,16 @@ static void scan_line(int x0, int y0, int dx, int dy)
             EntityType subj = resolve_subject(a);
             uint16_t   prop = prop_flag_for(c);
 
-            if (subj != ENT_EMPTY && prop != 0)
+            if (subj != ENT_EMPTY && prop != 0) {
                 type_flags[subj] |= prop;
+            } else {
+                EntityType target_type = resolve_subject(c);
+                if (subj != ENT_EMPTY && target_type != ENT_EMPTY && subj != target_type) {
+                    grid_transform_type(subj, target_type);
+                }
+            }
         }
+
         else if (b == ENT_NOT) {
             if (!circuits_has_power(x2, y2)) continue;
 
