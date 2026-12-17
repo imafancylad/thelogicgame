@@ -75,10 +75,10 @@ typedef struct {
     "W..............W\n" \
     "W..B...........W\n" \
     "W..............W\n" \
-    "WW!WWWW........W\n" \
-    "W..witW........W\n" \
-    "W.....W........W\n" \
-    "W.fin.WWWWWW...W\n" \
+    "WW!............W\n" \
+    "W..wit.........W\n" \
+    "W..............W\n" \
+    "W.fin..WWWWW...W\n" \
     "W......W.F.W...W\n" \
     "WWWWWWWWWWWWWWWW\n"
 
@@ -647,6 +647,104 @@ typedef struct {
     "...-............\n" \
     "................\n"
 
+/* ===== L21: PLACA DE PRESION =====
+   La bandera 'F' esta al otro lado, pero 'fin' (FLAG IS WIN) tiene un corte
+   en el cable en (3,5) con una placa de presion 'O'.
+   Empuja la roca 'R' encima de la placa 'O' en (3,5) para cerrar el circuito
+   y encender FLAG IS WIN, luego ve a tocar la bandera.
+*/
+#define L21_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy..........W\n" \
+    "W..............W\n" \
+    "W..............W\n" \
+    "W..............W\n" \
+    "W.B..R......F..W\n" \
+    "W..............W\n" \
+    "W.rip..........W\n" \
+    "W.fin..........W\n" \
+    "W..............W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L21_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...O............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n"
+
+/* ===== L22: DOBLE INTERRUPTOR =====
+   Dos placas 'O' en serie en (3,4) y (3,6) alimentan 'fin' (FLAG IS WIN).
+   Solo hay una roca 'R' y tu ('B').
+   1. Empuja la roca 'R' sobre una placa, y pisas tu la otra? No: si tu pisas la otra
+      no llegas a la bandera!
+   Solucion: usa un bloque de texto sobrante (por ejemplo 'p' de 'rip' despues de
+   aparcar la roca) para dejarlo encima de la segunda placa 'O'!
+*/
+#define L22_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy..........W\n" \
+    "W..............W\n" \
+    "W..............W\n" \
+    "W.....R........W\n" \
+    "W.B.........F..W\n" \
+    "W..............W\n" \
+    "W.rip..........W\n" \
+    "W.fin..........W\n" \
+    "W..............W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L22_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...O............\n" \
+    "...-............\n" \
+    "...O............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n" \
+    "................\n"
+
+/* ===== L23: PUERTA DE PRESION INVERSA =====
+   Un muro 'W' en x=8 bloquea el paso con 'wit' (WALL IS STOP) alimentado por una
+   placa 'O' en (5,5) que ya tiene una roca 'R' encima desde el principio.
+   Empuja la roca fuera de la placa 'O' para cortar la corriente de WALL IS STOP
+   y cruzar el muro hacia la bandera.
+*/
+#define L23_ENT \
+    "WWWWWWWWWWWWWWWW\n" \
+    "W.biy...W......W\n" \
+    "W.......W......W\n" \
+    "W.......W......W\n" \
+    "W.......W......W\n" \
+    "W.B..R..W...F..W\n" \
+    "W.......W......W\n" \
+    "W.rip...W......W\n" \
+    "W.wit...W......W\n" \
+    "W.fin...W......W\n" \
+    "WWWWWWWWWWWWWWWW\n"
+
+#define L23_FLR \
+    "................\n" \
+    ".G--............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...--O..........\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "...-............\n" \
+    "................\n"
+
 static const Level LEVELS[] = {
     { "Reglas basicas",       L1_ENT,  L1_FLR  },
     { "Empuja el texto",      L2_ENT,  L2_FLR  },
@@ -668,6 +766,9 @@ static const Level LEVELS[] = {
     { "Paso sincronizado",    L18_ENT, L18_FLR },
     { "Doble identidad",      L19_ENT, L19_FLR },
     { "Nucleo logico",        L20_ENT, L20_FLR },
+    { "Placa de presion",     L21_ENT, L21_FLR },
+    { "Doble interruptor",    L22_ENT, L22_FLR },
+    { "Puerta inversa",       L23_ENT, L23_FLR },
 };
 
 #define NUM_LEVELS ((int)(sizeof(LEVELS)/sizeof(LEVELS[0])))
@@ -692,6 +793,7 @@ static void parse_floor(const char *map)
                 case 'G': circuits_set_tile(x, y, TILE_GENERATOR); break;
                 case 'C': circuits_set_tile(x, y, TILE_CLK); break;
                 case 'P': circuits_set_tile(x, y, TILE_PTR); break;
+                case 'O': circuits_set_tile(x, y, TILE_BUTTON); break;
                 default: break;
             }
         }

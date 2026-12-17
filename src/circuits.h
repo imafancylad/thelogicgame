@@ -9,7 +9,8 @@ typedef enum {
     TILE_WIRE,
     TILE_GENERATOR,
     TILE_CLK,
-    TILE_PTR
+    TILE_PTR,
+    TILE_BUTTON
 } TileType;
 
 void circuits_init(void);
