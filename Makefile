@@ -5,8 +5,8 @@ ifeq ($(strip $(PSL1GHT)),)
 $(error "Please set PSL1GHT in your environment. export PSL1GHT=<path>")
 endif
 
-#ICON0		:=	$(CURDIR)/data/ICON0.PNG
-#PIC1		:=	$(CURDIR)/data/PIC1.PNG
+ICON0		:=	$(CURDIR)/data/ICON0.PNG
+PIC1		:=	$(CURDIR)/data/PIC1.PNG
 
 include $(PSL1GHT)/ppu_rules
 

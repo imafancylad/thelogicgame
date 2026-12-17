@@ -36,15 +36,17 @@ int main(int argc, char **argv)
     if (audio_init() != 0) { printf("[AUDIO] fallo - sin sonido\n"); }
     fx_init();
 
-    int menu_sel   = 0;
-    int pause_sel  = 0;
-    int has_save   = save_exists();
-    int save_level = has_save ? save_load() : 0;
+        int menu_sel     = 0;
+    int pause_sel    = 0;
+    int has_save     = save_exists();
+    int max_unlocked = has_save ? save_load() : 0;
+    if (max_unlocked >= levels_count()) max_unlocked = levels_count() - 1;
+    int selected_level = max_unlocked;
 
     int state   = STATE_MENU;
     int running = 1;
 
-    levels_set_current(save_level);
+    levels_set_current(selected_level);
     grid_init();
     circuits_update_power();
     rules_scan();
@@ -59,8 +61,11 @@ int main(int argc, char **argv)
          * MENU PRINCIPAL
          * ================================================== */
         if (state == STATE_MENU) {
-            has_save   = save_exists();
-            save_level = has_save ? save_load() : 0;
+            has_save     = save_exists();
+            max_unlocked = has_save ? save_load() : 0;
+            if (max_unlocked >= levels_count()) max_unlocked = levels_count() - 1;
+            if (selected_level > max_unlocked) selected_level = max_unlocked;
+
             int menu_opt_count = has_save ? 2 : 1;
             if (menu_sel >= menu_opt_count) menu_sel = 0;
 
@@ -73,13 +78,27 @@ int main(int argc, char **argv)
                 audio_play_sfx(SFX_MOVE);
             }
 
+            /* Elegir nivel desbloqueado con Izquierda / Derecha */
+            if (has_save && menu_sel == 1 && max_unlocked > 0) {
+                if (input_pressed(BTN_LEFT)) {
+                    selected_level = (selected_level == 0) ? max_unlocked : selected_level - 1;
+                    audio_play_sfx(SFX_MOVE);
+                }
+                if (input_pressed(BTN_RIGHT)) {
+                    selected_level = (selected_level >= max_unlocked) ? 0 : selected_level + 1;
+                    audio_play_sfx(SFX_MOVE);
+                }
+            }
+
             if (input_pressed(BTN_CROSS)) {
                 audio_play_sfx(SFX_WIN);
                 fx_init();
                 if (has_save && menu_sel == 1) {
-                    levels_load(save_level);
+                    levels_load(selected_level);
                 } else {
                     save_save(0);
+                    max_unlocked   = 0;
+                    selected_level = 0;
                     levels_load(0);
                 }
                 circuits_update_power();
@@ -95,25 +114,36 @@ int main(int argc, char **argv)
 
             if (has_save) {
                 u32 col0 = (menu_sel == 0) ? COL_WHITE : RGB(120, 120, 130);
-                gfx_text(240, 280, "NUEVO JUEGO", col0, 3);
-                if (menu_sel == 0) gfx_rect(220, 308, 200, 3, col0);
+                gfx_text(240, 275, "NUEVO JUEGO", col0, 3);
+                if (menu_sel == 0) gfx_rect(220, 303, 200, 3, col0);
 
                 u32 col1 = (menu_sel == 1) ? COL_WHITE : RGB(120, 120, 130);
-                char lv_str[8];
-                snprintf(lv_str, sizeof(lv_str), "%d", save_level + 1);
-                gfx_text(190, 330, "CONTINUAR LV", col1, 3);
-                gfx_text(415, 330, lv_str, RGB(80, 230, 150), 3);
-                if (menu_sel == 1) gfx_rect(180, 358, 270, 3, col1);
+                char lv_str[16];
+                if (max_unlocked > 0) {
+                    snprintf(lv_str, sizeof(lv_str), "< %d/%d >", selected_level + 1, max_unlocked + 1);
+                } else {
+                    snprintf(lv_str, sizeof(lv_str), "%d", selected_level + 1);
+                }
+
+                gfx_text(165, 325, "JUGAR LV", col1, 3);
+                gfx_text(320, 325, lv_str, RGB(80, 230, 150), 3);
+
+                /* Muestra el nombre del nivel seleccionado debajo */
+                const char *lname = levels_name(selected_level);
+                int nw = gfx_text_width(lname, 2);
+                gfx_text((640 - nw) * 0.5f, 360, lname,
+                         (menu_sel == 1) ? RGB(200, 220, 240) : RGB(100, 105, 120), 2);
             } else {
                 gfx_text(225, 300, "PULSA CROSS", COL_WHITE, 3);
             }
 
-            gfx_text(190, 410, "D-PAD MOVER / CROSS OK", RGB(150, 150, 160), 1);
+            gfx_text(155, 410, "D-PAD MOVER / IZQ-DER NIVEL / CROSS OK", RGB(150, 150, 160), 1);
 
             audio_update();
             gfx_frame_end();
             continue;
         }
+
 
         /* ==================================================
          * PANTALLA FINAL
@@ -232,8 +262,12 @@ int main(int argc, char **argv)
             /* Nivel completado -> Cross avanza */
             if (state == STATE_WIN) {
                 if (input_pressed(BTN_CROSS)) {
-                    int cur = levels_current();
-                    save_save(cur + 1);
+                    int next_lv = levels_current() + 1;
+                    if (next_lv > max_unlocked && next_lv < levels_count()) {
+                        max_unlocked = next_lv;
+                        save_save(max_unlocked);
+                    }
+                    selected_level = (next_lv < levels_count()) ? next_lv : max_unlocked;
                     fx_init();
 
                     if (levels_next()) {
@@ -242,7 +276,6 @@ int main(int argc, char **argv)
                         state = STATE_PLAY;
                         audio_play_sfx(SFX_MOVE);
                     } else {
-                        save_save(0);
                         fx_spawn_win(320.0f, 224.0f);
                         state = STATE_VICTORY;
                         audio_play_sfx(SFX_WIN);

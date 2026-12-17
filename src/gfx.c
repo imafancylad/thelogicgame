@@ -10,8 +10,8 @@
 #define LOGICAL_H 448.0f
 
 /* Espacio virtual 2D interno de Tiny3D (siempre 848x512) */
-#define TINY3D_W  848.0f
-#define TINY3D_H  512.0f
+#define VIRTUAL_W 848.0f
+#define VIRTUAL_H 512.0f
 
 static MATRIX g_proj_mat;
 
@@ -30,8 +30,8 @@ int gfx_init(void)
     if (tiny3d_Init(1024 * 1024) < 0) return -1;
 
     /* Escala de 640x448 al lienzo completo 848x512 de Tiny3D */
-    float sx = TINY3D_W / LOGICAL_W;
-    float sy = TINY3D_H / LOGICAL_H;
+    float sx = VIRTUAL_W / LOGICAL_W;
+    float sy = VIRTUAL_H / LOGICAL_H;
     g_proj_mat = MatrixScale(sx, sy, 1.0f);
 
     return 0;

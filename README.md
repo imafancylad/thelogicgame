@@ -6,6 +6,8 @@ A little logic and puzzle game developed exclusively for PlayStation 3.
 
 **thelogicgame** is a homebrew title built natively for the PS3 platform. It challenges players with logic-based puzzles and comes pre-packaged for easy installation on modified consoles or emulators.
 
+![Screenshot from RPCS3](docs/screenshot.png)
+
 ## Features
 
 - Logic and puzzle gameplay designed specifically for PlayStation 3
