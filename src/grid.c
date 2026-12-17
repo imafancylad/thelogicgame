@@ -1,11 +1,13 @@
 #include <string.h>
 #include <stdint.h>
+#include <math.h>
 #include "grid.h"
 #include "gfx.h"
 #include "font.h"
 #include "rules.h"
 #include "levels.h"
 #include "circuits.h"
+#include "fx.h"
 
 #define MAX_UNDO 50
 
@@ -17,11 +19,18 @@ typedef struct {
 } GameState;
 
 static Entity    cells[GRID_H][GRID_W];
+static float     anim_ox[GRID_H][GRID_W];
+static float     anim_oy[GRID_H][GRID_W];
+static uint32_t  anim_tick = 0;
+
 static int       player_x, player_y;
 static GameState history[MAX_UNDO];
 static int       hist_top = 0;
 static int       hist_count = 0;
 static int       last_move_pushed = 0;
+
+static float cell_center_x(int x) { return GRID_OFF_X + (x + 0.5f) * CELL_SIZE; }
+static float cell_center_y(int y) { return GRID_OFF_Y + (y + 0.5f) * CELL_SIZE; }
 
 static Entity make(EntityType type, int is_text)
 {
@@ -32,28 +41,22 @@ static void put(int x, int y, EntityType type, int is_text)
 {
     if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return;
     cells[y][x] = make(type, is_text);
+    anim_ox[y][x] = 0.0f;
+    anim_oy[y][x] = 0.0f;
 }
 
-static void put_rule_h(int x, int y, EntityType subj, EntityType prop)
-{
-    put(x, y, subj, 1); put(x+1, y, ENT_IS, 1); put(x+2, y, prop, 1);
-}
-
-void grid_reset(void)
-{
-    levels_load_current();
-}
-
-void grid_init(void)
-{
-    levels_load_current();
-}
+void grid_reset(void) { levels_load_current(); }
+void grid_init(void)  { levels_load_current(); }
 
 void grid_clear(void)
 {
-    for (int y = 0; y < GRID_H; y++)
-        for (int x = 0; x < GRID_W; x++)
+    for (int y = 0; y < GRID_H; y++) {
+        for (int x = 0; x < GRID_W; x++) {
             cells[y][x] = make(ENT_EMPTY, 0);
+            anim_ox[y][x] = 0.0f;
+            anim_oy[y][x] = 0.0f;
+        }
+    }
     hist_top = 0;
     hist_count = 0;
     player_x = 1;
@@ -95,6 +98,9 @@ void grid_undo(void)
     player_x = history[hist_top].player_x;
     player_y = history[hist_top].player_y;
     circuits_set_clk_state(history[hist_top].clk_state);
+    memset(anim_ox, 0, sizeof(anim_ox));
+    memset(anim_oy, 0, sizeof(anim_oy));
+    fx_flash(0x88CCFF33, 8);
 }
 
 void grid_swap_types(EntityType a, EntityType b)
@@ -102,10 +108,10 @@ void grid_swap_types(EntityType a, EntityType b)
     if (a == b || a == ENT_EMPTY || b == ENT_EMPTY) return;
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
-            if (cells[y][x].is_text) continue; /* solo objetos del mundo */
+            if (cells[y][x].is_text) continue;
             EntityType old = cells[y][x].type;
-            if (old == a)      cells[y][x].type = b;
-            else if (old == b) cells[y][x].type = a;
+            if (old == a)      { cells[y][x].type = b; fx_spawn_spark(cell_center_x(x), cell_center_y(y)); }
+            else if (old == b) { cells[y][x].type = a; fx_spawn_spark(cell_center_x(x), cell_center_y(y)); }
         }
     }
 }
@@ -118,6 +124,7 @@ void grid_transform_type(EntityType from, EntityType to)
             if (cells[y][x].is_text) continue;
             if (cells[y][x].type == from) {
                 cells[y][x].type = to;
+                fx_spawn_spark(cell_center_x(x), cell_center_y(y));
             }
         }
     }
@@ -145,6 +152,17 @@ static int is_sink(Entity e)
     return (rules_flags_for(e.type) & PROP_SINK) != 0;
 }
 
+static void move_cell_smooth(int sx, int sy, int dx, int dy)
+{
+    int nx = sx + dx, ny = sy + dy;
+    cells[ny][nx]   = cells[sy][sx];
+    cells[sy][sx]   = make(ENT_EMPTY, 0);
+    anim_ox[ny][nx] = -dx * (float)CELL_SIZE;
+    anim_oy[ny][nx] = -dy * (float)CELL_SIZE;
+    anim_ox[sy][sx] = 0.0f;
+    anim_oy[sy][sx] = 0.0f;
+}
+
 static int try_push(int x, int y, int dx, int dy)
 {
     int nx = x + dx, ny = y + dy;
@@ -154,23 +172,25 @@ static int try_push(int x, int y, int dx, int dy)
     Entity target = grid_get(nx, ny);
 
     if (target.type == ENT_EMPTY) {
-        cells[ny][nx] = mover;
-        cells[y][x] = make(ENT_EMPTY, 0);
+        move_cell_smooth(x, y, dx, dy);
+        fx_spawn_dust(cell_center_x(nx), cell_center_y(ny));
         return 1;
     }
 
-    /* Hundimiento: si la casilla destino es SINK o el objeto empujado es SINK (y no es texto) */
     if (!target.is_text && !mover.is_text && (is_sink(target) || is_sink(mover))) {
         cells[ny][nx] = make(ENT_EMPTY, 0);
         cells[y][x]   = make(ENT_EMPTY, 0);
+        anim_ox[ny][nx] = anim_oy[ny][nx] = 0.0f;
+        anim_ox[y][x]   = anim_oy[y][x]   = 0.0f;
+        fx_spawn_sink(cell_center_x(nx), cell_center_y(ny));
         return 1;
     }
 
     if (is_stop(target)) return 0;
     if (is_pushable(target)) {
         if (try_push(nx, ny, dx, dy)) {
-            cells[ny][nx] = mover;
-            cells[y][x] = make(ENT_EMPTY, 0);
+            move_cell_smooth(x, y, dx, dy);
+            fx_spawn_dust(cell_center_x(nx), cell_center_y(ny));
             return 1;
         }
     }
@@ -179,7 +199,6 @@ static int try_push(int x, int y, int dx, int dy)
 
 int grid_last_move_pushed(void) { return last_move_pushed; }
 
-/* Si el jugador cambio de cuerpo (ej. ROCK IS YOU), sincroniza player_x/player_y */
 static void sync_player_pos(void)
 {
     Entity cur = grid_get(player_x, player_y);
@@ -205,10 +224,12 @@ MoveResult grid_move_player(int dx, int dy)
     if (player.is_text || !(rules_flags_for(player.type) & PROP_YOU)) return MOVE_NONE;
 
     int nx = player_x + dx, ny = player_y + dy;
-    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) return MOVE_NONE;
+    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
+        fx_shake(2.0f, 5);
+        return MOVE_NONE;
+    }
 
     Entity target = grid_get(nx, ny);
-
     last_move_pushed = 0;
 
     GameState temp;
@@ -218,44 +239,48 @@ MoveResult grid_move_player(int dx, int dy)
     MoveResult result = MOVE_NONE;
 
     if (target.type == ENT_EMPTY) {
-        cells[ny][nx] = player;
-        cells[player_y][player_x] = make(ENT_EMPTY, 0);
+        move_cell_smooth(player_x, player_y, dx, dy);
+        fx_spawn_dust(cell_center_x(player_x), cell_center_y(player_y));
         player_x = nx; player_y = ny;
         result = MOVE_OK;
     }
-    else if (is_stop(target)) return MOVE_NONE;
+    else if (is_stop(target)) {
+        fx_shake(2.0f, 5);
+        return MOVE_NONE;
+    }
     else if (!target.is_text && (rules_flags_for(target.type) & PROP_WIN)) {
-        cells[ny][nx] = player;
-        cells[player_y][player_x] = make(ENT_EMPTY, 0);
+        move_cell_smooth(player_x, player_y, dx, dy);
         player_x = nx; player_y = ny;
+        fx_spawn_win(cell_center_x(nx), cell_center_y(ny));
         result = MOVE_WIN;
     }
     else if (!target.is_text && (rules_flags_for(target.type) & PROP_KILL)) {
-        cells[ny][nx] = player;
+        cells[ny][nx] = make(ENT_EMPTY, 0);
         cells[player_y][player_x] = make(ENT_EMPTY, 0);
         player_x = nx; player_y = ny;
+        fx_spawn_kill(cell_center_x(nx), cell_center_y(ny));
         result = MOVE_KILL;
     }
     else if (is_pushable(target)) {
         if (try_push(nx, ny, dx, dy)) {
-            cells[ny][nx] = player;
-            cells[player_y][player_x] = make(ENT_EMPTY, 0);
+            move_cell_smooth(player_x, player_y, dx, dy);
             player_x = nx; player_y = ny;
+            fx_shake(1.8f, 4);
             result = MOVE_OK;
             last_move_pushed = 1;
+        } else {
+            fx_shake(2.0f, 5);
         }
     }
     else if (is_sink(target)) {
-        /* Si el jugador pisa un objeto SINK sin haberlo empujado antes, se hunde */
         cells[ny][nx] = make(ENT_EMPTY, 0);
         cells[player_y][player_x] = make(ENT_EMPTY, 0);
         player_x = nx; player_y = ny;
+        fx_spawn_sink(cell_center_x(nx), cell_center_y(ny));
         result = MOVE_KILL;
     }
     else {
-        /* Objeto sin STOP ni PUSH ni WIN/KILL/SINK: Baba pasa a través de él */
-        cells[ny][nx] = player;
-        cells[player_y][player_x] = make(ENT_EMPTY, 0);
+        move_cell_smooth(player_x, player_y, dx, dy);
         player_x = nx; player_y = ny;
         result = MOVE_OK;
     }
@@ -274,13 +299,13 @@ MoveResult grid_move_player(int dx, int dy)
 static uint32_t color_for(EntityType t)
 {
     switch (t) {
-        case ENT_BABA: return COL_PLAYER;
-        case ENT_WALL: return COL_WALL;
-        case ENT_ROCK: return RGB(180, 180, 190);
-        case ENT_FLAG: return RGB(255, 220, 100);
-        case ENT_LAVA: return RGB(255, 100, 50);
+        case ENT_BABA:      return COL_PLAYER;
+        case ENT_WALL:      return COL_WALL;
+        case ENT_ROCK:      return RGB(180, 180, 190);
+        case ENT_FLAG:      return RGB(255, 220, 100);
+        case ENT_LAVA:      return RGB(255, 100, 50);
         case ENT_INSULATOR: return RGB(200, 200, 210);
-        default:       return 0;
+        default:            return 0;
     }
 }
 
@@ -308,32 +333,49 @@ static uint32_t text_color_for(EntityType t)
 
 void grid_draw(void)
 {
-    /* 1. Primero el fondo de todas las celdas */
+    anim_tick++;
+    float sx = fx_offset_x();
+    float sy = fx_offset_y();
+
+    /* 1. Fondo de celdas con offset de camara */
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
-            float px = GRID_OFF_X + x * CELL_SIZE;
-            float py = GRID_OFF_Y + y * CELL_SIZE;
+            float px = GRID_OFF_X + x * CELL_SIZE + sx;
+            float py = GRID_OFF_Y + y * CELL_SIZE + sy;
             uint32_t bg = ((x + y) & 1) ? COL_CELL_A : COL_CELL_B;
             gfx_rect(px, py, CELL_SIZE - 1, CELL_SIZE - 1, bg);
         }
     }
 
-    /* 2. Ahora los cables y generadores encima del fondo */
+    /* 2. Cables y generadores */
     circuits_draw();
 
-    /* 3. Finalmente las entidades (Baba, muros, texto, etc.) */
+    /* 3. Entidades con interpolacion suave, pulso y halo en texto energizado */
     for (int y = 0; y < GRID_H; y++) {
         for (int x = 0; x < GRID_W; x++) {
-            float px = GRID_OFF_X + x * CELL_SIZE;
-            float py = GRID_OFF_Y + y * CELL_SIZE;
+            anim_ox[y][x] *= 0.60f;
+            anim_oy[y][x] *= 0.60f;
+            if (fabsf(anim_ox[y][x]) < 0.25f) anim_ox[y][x] = 0.0f;
+            if (fabsf(anim_oy[y][x]) < 0.25f) anim_oy[y][x] = 0.0f;
 
             Entity e = cells[y][x];
             if (e.type == ENT_EMPTY) continue;
 
+            float px = GRID_OFF_X + x * CELL_SIZE + anim_ox[y][x] + sx;
+            float py = GRID_OFF_Y + y * CELL_SIZE + anim_oy[y][x] + sy;
+
             if (e.is_text) {
                 uint32_t c = text_color_for(e.type);
+                int powered = circuits_has_power(x, y);
+
+                /* Halo exterior pulsante si el bloque de texto recibe corriente */
+                if (powered && ((anim_tick / 12) & 1)) {
+                    gfx_rect(px, py, CELL_SIZE - 1, CELL_SIZE - 1, 0xFFEE55AA);
+                }
+
                 gfx_rect(px + 2, py + 2, CELL_SIZE - 5, CELL_SIZE - 5, c);
-                gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, RGB(20, 24, 32));
+                gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9,
+                         powered ? RGB(28, 36, 52) : RGB(18, 20, 26));
 
                 const char *word = entity_label(e.type);
                 int scale = 2;
@@ -341,9 +383,11 @@ void grid_draw(void)
                 int th = 5 * scale;
                 float tx = px + (CELL_SIZE - tw) * 0.5f;
                 float ty = py + (CELL_SIZE - th) * 0.5f;
-                gfx_text(tx, ty, word, COL_WHITE, scale);
+                gfx_text(tx, ty, word, powered ? COL_WHITE : RGB(190, 195, 205), scale);
             } else {
                 uint32_t c = color_for(e.type);
+                uint16_t flags = rules_flags_for(e.type);
+                float pulse = ((flags & (PROP_YOU | PROP_WIN)) && ((anim_tick / 16) & 1)) ? 1.0f : 0.0f;
 
                 if (e.type == ENT_WALL) {
                     gfx_rect(px, py, CELL_SIZE - 1, CELL_SIZE - 1, COL_OUTLINE);
@@ -351,33 +395,33 @@ void grid_draw(void)
                     gfx_rect(px + 1, py + CELL_SIZE/2 - 1, CELL_SIZE - 3, 2, COL_OUTLINE);
                     gfx_rect(px + CELL_SIZE/2 - 1, py + 1, 2, CELL_SIZE/2 - 1, COL_OUTLINE);
                     gfx_rect(px + CELL_SIZE/4 - 1, py + CELL_SIZE/2, 2, CELL_SIZE/2 - 1, COL_OUTLINE);
-                    gfx_rect(px + 3*CELL_SIZE/4 - 1, py + CELL_SIZE/2, 2, CELL_SIZE/2 - 1, COL_OUTLINE);
+                    gfx_rect(px + 3 * CELL_SIZE/4 - 1, py + CELL_SIZE/2, 2, CELL_SIZE/2 - 1, COL_OUTLINE);
                 }
                 else if (e.type == ENT_BABA) {
-                    gfx_rect(px + 4, py + 6, CELL_SIZE - 9, CELL_SIZE - 11, COL_OUTLINE);
-                    gfx_rect(px + 5, py + 7, CELL_SIZE - 11, CELL_SIZE - 13, c);
+                    gfx_rect(px + 4 - pulse, py + 6 - pulse, CELL_SIZE - 9 + pulse * 2, CELL_SIZE - 11 + pulse * 2, COL_OUTLINE);
+                    gfx_rect(px + 5 - pulse, py + 7 - pulse, CELL_SIZE - 11 + pulse * 2, CELL_SIZE - 13 + pulse * 2, c);
                     gfx_rect(px + 10, py + 12, 6, 8, COL_WHITE);
                     gfx_rect(px + 24, py + 12, 6, 8, COL_WHITE);
                     gfx_rect(px + 12, py + 14, 3, 4, COL_OUTLINE);
                     gfx_rect(px + 25, py + 14, 3, 4, COL_OUTLINE);
                 }
                 else if (e.type == ENT_ROCK) {
-                    gfx_rect(px + 6, py + 6, CELL_SIZE - 13, CELL_SIZE - 13, COL_OUTLINE);
-                    gfx_rect(px + 7, py + 7, CELL_SIZE - 15, CELL_SIZE - 15, c);
+                    gfx_rect(px + 6 - pulse, py + 6 - pulse, CELL_SIZE - 13 + pulse * 2, CELL_SIZE - 13 + pulse * 2, COL_OUTLINE);
+                    gfx_rect(px + 7 - pulse, py + 7 - pulse, CELL_SIZE - 15 + pulse * 2, CELL_SIZE - 15 + pulse * 2, c);
                     gfx_rect(px + 9, py + 9, CELL_SIZE - 19, CELL_SIZE - 19, RGB(200, 200, 210));
                     gfx_rect(px + 7, py + CELL_SIZE - 12, CELL_SIZE - 15, 4, RGB(120, 120, 130));
                 }
                 else if (e.type == ENT_FLAG) {
-                    gfx_rect(px + 8, py + 6, 3, CELL_SIZE - 12, COL_OUTLINE);
-                    gfx_rect(px + 11, py + 8, 16, 16, c);
+                    gfx_rect(px + 8, py + 6 - pulse, 3, CELL_SIZE - 12 + pulse * 2, COL_OUTLINE);
+                    gfx_rect(px + 11, py + 8 - pulse, 16 + pulse * 2, 16, c);
                     gfx_rect(px + 11, py + 10, 13, 12, c);
                     gfx_rect(px + 11, py + 13, 10, 6, c);
-                    gfx_rect(px + 11, py + 15, 7, 2, c);
                 }
                 else if (e.type == ENT_LAVA) {
+                    float bob = ((anim_tick / 14) & 1) ? 1.0f : -1.0f;
                     gfx_rect(px + 2, py + 2, CELL_SIZE - 5, CELL_SIZE - 5, c);
-                    gfx_rect(px + 8, py + 8, 8, 8, RGB(255, 200, 50));
-                    gfx_rect(px + 20, py + 20, 10, 10, RGB(255, 200, 50));
+                    gfx_rect(px + 8 + bob, py + 8, 8, 8, RGB(255, 200, 50));
+                    gfx_rect(px + 20 - bob, py + 20, 10, 10, RGB(255, 200, 50));
                 }
                 else if (e.type == ENT_INSULATOR) {
                     gfx_rect(px + 4, py + 4, CELL_SIZE - 9, CELL_SIZE - 9, COL_OUTLINE);

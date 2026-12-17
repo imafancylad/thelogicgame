@@ -14,6 +14,7 @@
 #include "audio.h"
 #include "levels.h"
 #include "save.h"
+#include "fx.h"
 
 /* Game states */
 #define STATE_MENU    0
@@ -21,6 +22,7 @@
 #define STATE_WIN     2
 #define STATE_DEAD    3
 #define STATE_VICTORY 4
+#define STATE_PAUSE   5
 
 int main(int argc, char **argv)
 {
@@ -28,37 +30,40 @@ int main(int argc, char **argv)
 
     printf("=== The Logic Game (PS3) ===\n");
 
-    if (gfx_init() != 0)       { printf("FATAL: gfx_init\n");   return 1; }
+    if (gfx_init() != 0)   { printf("FATAL: gfx_init\n");   return 1; }
     gfx_query_viewport();
-    if (input_init() != 0)     { printf("FATAL: input_init\n"); gfx_shutdown(); return 1; }
-    if (audio_init() != 0)     { printf("[AUDIO] fallo - sin sonido\n"); }
+    if (input_init() != 0) { printf("FATAL: input_init\n"); gfx_shutdown(); return 1; }
+    if (audio_init() != 0) { printf("[AUDIO] fallo - sin sonido\n"); }
+    fx_init();
 
-    /* ===== MENU PRINCIPAL ===== */
-    int menu_sel = 0;              /* 0 = nuevo juego, 1 = continuar */
-    int has_save = save_exists();
+    int menu_sel   = 0;
+    int pause_sel  = 0;
+    int has_save   = save_exists();
     int save_level = has_save ? save_load() : 0;
 
-    int menu_opt_count = has_save ? 2 : 1;
-    int state = STATE_MENU;
+    int state   = STATE_MENU;
+    int running = 1;
 
-    /* Nivel de partida por defecto (siempre cargado en background para el HUD) */
     levels_set_current(save_level);
     grid_init();
     circuits_update_power();
     rules_scan();
     audio_set_music(MUSIC_NORMAL);
 
-    int running = 1;
-
     while (running) {
         sysUtilCheckCallback();
         input_update();
+        fx_update();
 
         /* ==================================================
          * MENU PRINCIPAL
          * ================================================== */
         if (state == STATE_MENU) {
-            /* Navegacion */
+            has_save   = save_exists();
+            save_level = has_save ? save_load() : 0;
+            int menu_opt_count = has_save ? 2 : 1;
+            if (menu_sel >= menu_opt_count) menu_sel = 0;
+
             if (has_save && input_pressed(BTN_UP)) {
                 menu_sel = (menu_sel + menu_opt_count - 1) % menu_opt_count;
                 audio_play_sfx(SFX_MOVE);
@@ -68,14 +73,12 @@ int main(int argc, char **argv)
                 audio_play_sfx(SFX_MOVE);
             }
 
-            /* Seleccion */
             if (input_pressed(BTN_CROSS)) {
                 audio_play_sfx(SFX_WIN);
+                fx_init();
                 if (has_save && menu_sel == 1) {
-                    /* Continuar */
                     levels_load(save_level);
                 } else {
-                    /* Nuevo juego */
                     save_save(0);
                     levels_load(0);
                 }
@@ -85,40 +88,27 @@ int main(int argc, char **argv)
             }
             if (input_pressed(BTN_START)) running = 0;
 
-            /* === RENDER MENU === */
             gfx_clear(RGB(16, 22, 34));
-
-            /* Titulo */
             gfx_text(140,  90, "THE LOGIC GAME", RGB(80, 230, 150), 5);
-
-            /* Subtitulo */
-            gfx_text(220, 170, "PUZZLE GAME FOR PLAYSTATION 3", RGB(200, 200, 210), 2);
-
-            /* Linea decorativa */
+            gfx_text(170, 170, "PUZZLE GAME FOR PLAYSTATION 3", RGB(200, 200, 210), 2);
             gfx_rect(100, 220, 440, 3, RGB(80, 230, 150));
 
-            /* Opciones */
             if (has_save) {
-                /* Opcion 0: Nuevo juego */
                 u32 col0 = (menu_sel == 0) ? COL_WHITE : RGB(120, 120, 130);
                 gfx_text(240, 280, "NUEVO JUEGO", col0, 3);
-                if (menu_sel == 0) gfx_rect(220, 290, 200, 3, col0);
+                if (menu_sel == 0) gfx_rect(220, 308, 200, 3, col0);
 
-                /* Opcion 1: Continuar */
                 u32 col1 = (menu_sel == 1) ? COL_WHITE : RGB(120, 120, 130);
                 char lv_str[8];
-                lv_str[0] = '0' + save_level + 1;
-                lv_str[1] = 0;
+                snprintf(lv_str, sizeof(lv_str), "%d", save_level + 1);
                 gfx_text(190, 330, "CONTINUAR LV", col1, 3);
-                gfx_text(340, 330, lv_str, RGB(80, 230, 150), 3);
-                if (menu_sel == 1) gfx_rect(170, 340, 280, 3, col1);
+                gfx_text(415, 330, lv_str, RGB(80, 230, 150), 3);
+                if (menu_sel == 1) gfx_rect(180, 358, 270, 3, col1);
             } else {
-                /* Solo nuevo juego */
-                gfx_text(240, 300, "PULSA CROSS", COL_WHITE, 3);
+                gfx_text(225, 300, "PULSA CROSS", COL_WHITE, 3);
             }
 
-            /* Pie */
-            gfx_text(200, 410, "D-PAD MOVER / CROSS OK", RGB(150, 150, 160), 1);
+            gfx_text(190, 410, "D-PAD MOVER / CROSS OK", RGB(150, 150, 160), 1);
 
             audio_update();
             gfx_frame_end();
@@ -126,15 +116,19 @@ int main(int argc, char **argv)
         }
 
         /* ==================================================
-         * PANTALLA FINAL (todos los niveles completados)
+         * PANTALLA FINAL
          * ================================================== */
         if (state == STATE_VICTORY) {
             gfx_clear(RGB(24, 40, 70));
+            fx_draw();
             gfx_text(190, 140, "ELISABET TE AMO", COL_WHITE, 3);
             gfx_text(220, 200, "THE LOGIC GAME",   RGB(80, 230, 150), 3);
-            gfx_text(230, 280, "PULSA START",      COL_WHITE, 2);
+            gfx_text(210, 280, "PULSA CROSS",      COL_WHITE, 2);
 
-            if (input_pressed(BTN_START)) running = 0;
+            if (input_pressed(BTN_CROSS) || input_pressed(BTN_START)) {
+                audio_set_music(MUSIC_NORMAL);
+                state = STATE_MENU;
+            }
 
             audio_update();
             gfx_frame_end();
@@ -142,68 +136,117 @@ int main(int argc, char **argv)
         }
 
         /* ==================================================
-         * JUEGO
+         * LOGICA DE JUEGO Y PAUSA
          * ================================================== */
-
-        if (input_pressed(BTN_START)) running = 0;
-
-        /* Reset nivel (Select) */
-        if (input_pressed(BTN_SELECT)) {
-            grid_reset();
-            circuits_update_power();
-            rules_scan();
-            state = STATE_PLAY;
-            audio_play_sfx(SFX_RESET);
-        }
-
-        /* Undo (Circle) */
-        if (input_pressed(BTN_CIRCLE)) {
-            if (grid_can_undo()) {
-                grid_undo();
-                circuits_update_power();
-                rules_scan();
+        if (state == STATE_PAUSE) {
+            const int PAUSE_OPTS = 5;
+            if (input_pressed(BTN_UP)) {
+                pause_sel = (pause_sel + PAUSE_OPTS - 1) % PAUSE_OPTS;
+                audio_play_sfx(SFX_MOVE);
+            }
+            if (input_pressed(BTN_DOWN)) {
+                pause_sel = (pause_sel + 1) % PAUSE_OPTS;
+                audio_play_sfx(SFX_MOVE);
+            }
+            if (input_pressed(BTN_CIRCLE) || input_pressed(BTN_START)) {
                 state = STATE_PLAY;
-                audio_play_sfx(SFX_UNDO);
+                audio_play_sfx(SFX_MOVE);
             }
-        }
-
-        /* Movimiento */
-        if (state == STATE_PLAY) {
-            MoveResult res = MOVE_NONE;
-            if (input_pressed(BTN_LEFT))  res = grid_move_player(-1,  0);
-            if (input_pressed(BTN_RIGHT)) res = grid_move_player( 1,  0);
-            if (input_pressed(BTN_UP))    res = grid_move_player( 0, -1);
-            if (input_pressed(BTN_DOWN))  res = grid_move_player( 0,  1);
-
-            if (res == MOVE_WIN)  { state = STATE_WIN;  audio_play_sfx(SFX_WIN);  }
-            if (res == MOVE_KILL) { state = STATE_DEAD; audio_play_sfx(SFX_KILL); }
-
-            if (res != MOVE_NONE) {
-                if (grid_last_move_pushed()) audio_play_sfx(SFX_PUSH);
-                else if (res == MOVE_OK)     audio_play_sfx(SFX_MOVE);
-                circuits_tick_turn();
-                circuits_update_power();
-                rules_scan();
-            }
-        }
-
-        /* Nivel completado -> Cross avanza */
-        if (state == STATE_WIN) {
             if (input_pressed(BTN_CROSS)) {
-                int cur = levels_current();
-                /* Guardar progreso: siguiente nivel desbloqueado */
-                save_save(cur + 1);
-
-                if (levels_next()) {
+                if (pause_sel == 0) {
+                    /* Continuar */
+                    state = STATE_PLAY;
+                    audio_play_sfx(SFX_MOVE);
+                } else if (pause_sel == 1) {
+                    /* Reiniciar nivel */
+                    fx_init();
+                    grid_reset();
                     circuits_update_power();
                     rules_scan();
                     state = STATE_PLAY;
+                    audio_play_sfx(SFX_RESET);
+                } else if (pause_sel == 2) {
+                    /* Mute Musica */
+                    audio_toggle_mute_music();
                     audio_play_sfx(SFX_MOVE);
-                } else {
-                    /* Ultimo nivel completado */
-                    save_save(0);   /* reset save */
-                    state = STATE_VICTORY;
-                    audio_play_sfx(SFX_WIN);
+                } else if (pause_sel == 3) {
+                    /* Mute SFX */
+                    audio_toggle_mute_sfx();
+                    audio_play_sfx(SFX_MOVE);
+                } else if (pause_sel == 4) {
+                    /* Volver al menu principal */
+                    fx_init();
+                    audio_set_music(MUSIC_NORMAL);
+                    state = STATE_MENU;
+                }
+            }
+        } else {
+            /* Abrir pausa con Start */
+            if (input_pressed(BTN_START)) {
+                pause_sel = 0;
+                state = STATE_PAUSE;
+                audio_play_sfx(SFX_MOVE);
+            }
+
+            /* Reset nivel (Select) */
+            if (input_pressed(BTN_SELECT)) {
+                fx_init();
+                grid_reset();
+                circuits_update_power();
+                rules_scan();
+                state = STATE_PLAY;
+                audio_play_sfx(SFX_RESET);
+            }
+
+            /* Undo (Circle) */
+            if (input_pressed(BTN_CIRCLE)) {
+                if (grid_can_undo()) {
+                    grid_undo();
+                    circuits_update_power();
+                    rules_scan();
+                    state = STATE_PLAY;
+                    audio_play_sfx(SFX_UNDO);
+                }
+            }
+
+            /* Movimiento */
+            if (state == STATE_PLAY) {
+                MoveResult res = MOVE_NONE;
+                if (input_pressed(BTN_LEFT))  res = grid_move_player(-1,  0);
+                if (input_pressed(BTN_RIGHT)) res = grid_move_player( 1,  0);
+                if (input_pressed(BTN_UP))    res = grid_move_player( 0, -1);
+                if (input_pressed(BTN_DOWN))  res = grid_move_player( 0,  1);
+
+                if (res == MOVE_WIN)  { state = STATE_WIN;  audio_play_sfx(SFX_WIN);  }
+                if (res == MOVE_KILL) { state = STATE_DEAD; audio_play_sfx(SFX_KILL); }
+
+                if (res != MOVE_NONE) {
+                    if (grid_last_move_pushed()) audio_play_sfx(SFX_PUSH);
+                    else if (res == MOVE_OK)     audio_play_sfx(SFX_MOVE);
+                    circuits_tick_turn();
+                    circuits_update_power();
+                    rules_scan();
+                }
+            }
+
+            /* Nivel completado -> Cross avanza */
+            if (state == STATE_WIN) {
+                if (input_pressed(BTN_CROSS)) {
+                    int cur = levels_current();
+                    save_save(cur + 1);
+                    fx_init();
+
+                    if (levels_next()) {
+                        circuits_update_power();
+                        rules_scan();
+                        state = STATE_PLAY;
+                        audio_play_sfx(SFX_MOVE);
+                    } else {
+                        save_save(0);
+                        fx_spawn_win(320.0f, 224.0f);
+                        state = STATE_VICTORY;
+                        audio_play_sfx(SFX_WIN);
+                    }
                 }
             }
         }
@@ -213,6 +256,7 @@ int main(int argc, char **argv)
          * ================================================== */
         gfx_clear(COL_BG);
         grid_draw();
+        fx_draw();
 
         /* HUD: reglas activas */
         uint16_t baba_flags = rules_flags_for(ENT_BABA);
@@ -231,32 +275,28 @@ int main(int argc, char **argv)
         gfx_rect(184, 4, 16, 16, (flag_flags & PROP_WIN) ? RGB(250, 220, 100) : RGB(70, 70, 70));
         gfx_text(202, 9, "FLAG", (flag_flags & PROP_WIN) ? COL_WHITE : RGB(100,100,100), 1);
 
-        /* HUD: nivel */
+        /* HUD: nivel (soporta 2 digitos) */
         {
             int lc = levels_current() + 1;
             int lt = levels_count();
-            char lv_str[8];
-            lv_str[0] = '0' + lc;
-            lv_str[1] = '/';
-            lv_str[2] = '0' + lt;
-            lv_str[3] = 0;
-            gfx_text(540, 9, "LV", COL_WHITE, 2);
-            gfx_text(575, 9, lv_str, COL_WHITE, 2);
+            char lv_str[16];
+            snprintf(lv_str, sizeof(lv_str), "%d/%d", lc, lt);
+            gfx_text(500, 9, "LV", COL_WHITE, 2);
+            gfx_text(535, 9, lv_str, COL_WHITE, 2);
         }
 
-        /* HUD: Undo */
+        /* HUD: Undo y boton Start */
         {
             int ux = 10, uy = 420;
             int uc = grid_undo_count();
             gfx_text(ux, uy, "UNDO", RGB(220, 220, 220), 2);
 
-            char num_str[4];
-            int  u = 0;
-            if (uc >= 10) num_str[u++] = '0' + (uc / 10);
-            num_str[u++] = '0' + (uc % 10);
-            num_str[u]   = 0;
+            char num_str[8];
+            snprintf(num_str, sizeof(num_str), "%d", uc);
             gfx_text(ux + 55, uy, num_str,
                      (uc > 0) ? RGB(60, 230, 150) : RGB(150, 150, 150), 2);
+
+            gfx_text(470, 424, "START: PAUSA", RGB(150, 155, 170), 1);
         }
 
         /* Feedback victoria / muerte */
@@ -265,13 +305,42 @@ int main(int argc, char **argv)
             gfx_rect(0, 444, 640, 4, RGB(60, 230, 150));
             gfx_rect(0, 0, 4, 448, RGB(60, 230, 150));
             gfx_rect(636, 0, 4, 448, RGB(60, 230, 150));
-            gfx_text(240, 200, "PULSA CROSS", COL_WHITE, 2);
+            gfx_rect(190, 185, 260, 45, 0x101622DD);
+            gfx_text(230, 200, "PULSA CROSS", COL_WHITE, 2);
         } else if (state == STATE_DEAD) {
             gfx_rect(0, 0, 640, 4, RGB(230, 80, 80));
             gfx_rect(0, 444, 640, 4, RGB(230, 80, 80));
             gfx_rect(0, 0, 4, 448, RGB(230, 80, 80));
             gfx_rect(636, 0, 4, 448, RGB(230, 80, 80));
-            gfx_text(240, 200, "PULSA SELECT", COL_WHITE, 2);
+            gfx_rect(185, 185, 270, 45, 0x101622DD);
+            gfx_text(220, 200, "PULSA SELECT", COL_WHITE, 2);
+        }
+
+        /* Overlay Menu de Pausa */
+        if (state == STATE_PAUSE) {
+            gfx_rect(0, 0, 640, 448, 0x0A0E18CC);
+            gfx_rect(170, 90, 300, 270, RGB(22, 30, 46));
+            gfx_rect(170, 90, 300, 3, RGB(80, 230, 150));
+            gfx_rect(170, 357, 300, 3, RGB(80, 230, 150));
+
+            gfx_text(260, 110, "PAUSA", RGB(80, 230, 150), 3);
+
+            const char *opts[5] = {
+                "CONTINUAR",
+                "REINICIAR NIVEL",
+                audio_is_music_muted() ? "MUSICA: OFF" : "MUSICA: ON",
+                audio_is_sfx_muted()   ? "EFECTOS: OFF" : "EFECTOS: ON",
+                "SALIR AL MENU"
+            };
+
+            for (int i = 0; i < 5; i++) {
+                float oy = 165.0f + i * 36.0f;
+                u32 col = (pause_sel == i) ? COL_WHITE : RGB(130, 135, 150);
+                if (pause_sel == i) {
+                    gfx_text(195, oy, ">", RGB(80, 230, 150), 2);
+                }
+                gfx_text(215, oy, opts[i], col, 2);
+            }
         }
 
         audio_update();

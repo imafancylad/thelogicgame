@@ -20,6 +20,14 @@ static u32 write_pos = 0;
 static int init_filled = 0;
 static int current_music = MUSIC_NORMAL;
 
+static int mute_music = 0;
+static int mute_sfx   = 0;
+
+void audio_toggle_mute_music(void) { mute_music = !mute_music; }
+void audio_toggle_mute_sfx(void)   { mute_sfx   = !mute_sfx; }
+int  audio_is_music_muted(void)    { return mute_music; }
+int  audio_is_sfx_muted(void)      { return mute_sfx; }
+
 static const float NOTES[] = {
     220.00f, 233.08f, 246.94f,
     261.63f, 277.18f, 293.66f, 311.13f,
@@ -162,29 +170,30 @@ static float synth_sample(void)
 {
     float out = 0.0f;
 
-    const int *mel_arr = MELODY_0;
-    int mel_len        = MELODY_0_LEN;
-    uint32_t mel_dur   = 12000; /* 120 BPM */
+    if (!mute_music) {
+        const int *mel_arr = MELODY_0;
+        int mel_len        = MELODY_0_LEN;
+        uint32_t mel_dur   = 12000;
 
-    const int *bas_arr = BASS_0;
-    int bas_len        = BASS_0_LEN;
-    uint32_t bas_dur   = 24000;
+        const int *bas_arr = BASS_0;
+        int bas_len        = BASS_0_LEN;
+        uint32_t bas_dur   = 24000;
 
-    const int *pad_arr = PAD_0;
-    int pad_len        = PAD_0_LEN;
-    uint32_t pad_dur   = 96000;
+        const int *pad_arr = PAD_0;
+        int pad_len        = PAD_0_LEN;
+        uint32_t pad_dur   = 96000;
 
-    if (current_music == MUSIC_MYSTERY) {
-        mel_arr = MELODY_1; mel_len = MELODY_1_LEN; mel_dur = 16000; /* 90 BPM */
-        bas_arr = BASS_1;   bas_len = BASS_1_LEN;   bas_dur = 32000;
-        pad_arr = PAD_1;    pad_len = PAD_1_LEN;    pad_dur = 128000;
-    } else if (current_music == MUSIC_FINAL) {
-        mel_arr = MELODY_2; mel_len = MELODY_2_LEN; mel_dur = 10666; /* ~135 BPM */
-        bas_arr = BASS_2;   bas_len = BASS_2_LEN;   bas_dur = 10666; /* Bajo en corcheas */
-        pad_arr = PAD_2;    pad_len = PAD_2_LEN;    pad_dur = 85328;
-    }
+        if (current_music == MUSIC_MYSTERY) {
+            mel_arr = MELODY_1; mel_len = MELODY_1_LEN; mel_dur = 16000;
+            bas_arr = BASS_1;   bas_len = BASS_1_LEN;   bas_dur = 32000;
+            pad_arr = PAD_1;    pad_len = PAD_1_LEN;    pad_dur = 128000;
+        } else if (current_music == MUSIC_FINAL) {
+            mel_arr = MELODY_2; mel_len = MELODY_2_LEN; mel_dur = 10666;
+            bas_arr = BASS_2;   bas_len = BASS_2_LEN;   bas_dur = 10666;
+            pad_arr = PAD_2;    pad_len = PAD_2_LEN;    pad_dur = 85328;
+        }
 
-    /* === MELODÍA === */
+        /* === MELODÍA === */
     {
         uint32_t note_idx = sample_counter / mel_dur;
         int idx = (int)(note_idx % mel_len);
@@ -252,6 +261,7 @@ static float synth_sample(void)
             out += triangle_wave(pad_phase) * env * 0.075f;
         }
     }
+}
 
     /* === SFX === */
     for (int i = 0; i < MAX_SFX; i++) {
@@ -374,6 +384,7 @@ void audio_update(void)
 void audio_play_sfx(int id)
 {
     if (!audio_ok) return;
+    if (mute_sfx) return;
     if (id == SFX_NONE) return;
 
     for (int i = 0; i < MAX_SFX; i++) {

@@ -25,4 +25,9 @@ void audio_set_music(int track);
 #define SFX_RULE_ON  7
 #define SFX_RULE_OFF 8
 
+void audio_toggle_mute_music(void);
+void audio_toggle_mute_sfx(void);
+int  audio_is_music_muted(void);
+int  audio_is_sfx_muted(void);
+
 #endif
