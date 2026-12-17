@@ -13,6 +13,7 @@
 #include "font.h"
 #include "audio.h"
 #include "levels.h"
+#include "tutorial.h"
 #include "save.h"
 #include "fx.h"
 
@@ -56,6 +57,7 @@ int main(int argc, char **argv)
         sysUtilCheckCallback();
         input_update();
         fx_update();
+        tutorial_update();
 
         /* ==================================================
          * MENU PRINCIPAL
@@ -241,21 +243,33 @@ int main(int argc, char **argv)
 
             /* Movimiento */
             if (state == STATE_PLAY) {
-                MoveResult res = MOVE_NONE;
-                if (input_pressed(BTN_LEFT))  res = grid_move_player(-1,  0);
-                if (input_pressed(BTN_RIGHT)) res = grid_move_player( 1,  0);
-                if (input_pressed(BTN_UP))    res = grid_move_player( 0, -1);
-                if (input_pressed(BTN_DOWN))  res = grid_move_player( 0,  1);
+                if (state == STATE_PLAY) {
+                    if (tutorial_is_active()) {
+                        if (input_pressed(BTN_CROSS)) {
+                            tutorial_dismiss();
+                            audio_play_sfx(SFX_MOVE);
+                        } else if (input_pressed(BTN_LEFT) || input_pressed(BTN_RIGHT) ||
+                            input_pressed(BTN_UP)   || input_pressed(BTN_DOWN)) {
+                            tutorial_dismiss();
+                        }
+                    }
 
-                if (res == MOVE_WIN)  { state = STATE_WIN;  audio_play_sfx(SFX_WIN);  }
-                if (res == MOVE_KILL) { state = STATE_DEAD; audio_play_sfx(SFX_KILL); }
+                    MoveResult res = MOVE_NONE;
+                    if (input_pressed(BTN_LEFT))  res = grid_move_player(-1,  0);
+                    if (input_pressed(BTN_RIGHT)) res = grid_move_player( 1,  0);
+                    if (input_pressed(BTN_UP))    res = grid_move_player( 0, -1);
+                    if (input_pressed(BTN_DOWN))  res = grid_move_player( 0,  1);
 
-                if (res != MOVE_NONE) {
-                    if (grid_last_move_pushed()) audio_play_sfx(SFX_PUSH);
-                    else if (res == MOVE_OK)     audio_play_sfx(SFX_MOVE);
-                    circuits_tick_turn();
-                    circuits_update_power();
-                    rules_scan();
+                    if (res == MOVE_WIN)  { state = STATE_WIN;  audio_play_sfx(SFX_WIN);  }
+                    if (res == MOVE_KILL) { state = STATE_DEAD; audio_play_sfx(SFX_KILL); }
+
+                    if (res != MOVE_NONE) {
+                        if (grid_last_move_pushed()) audio_play_sfx(SFX_PUSH);
+                        else if (res == MOVE_OK)     audio_play_sfx(SFX_MOVE);
+                        circuits_tick_turn();
+                        circuits_update_power();
+                        rules_scan();
+                    }
                 }
             }
 
@@ -290,6 +304,7 @@ int main(int argc, char **argv)
         gfx_clear(COL_BG);
         grid_draw();
         fx_draw();
+        tutorial_draw();
 
         /* HUD: reglas activas */
         uint16_t baba_flags = rules_flags_for(ENT_BABA);

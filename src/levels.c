@@ -4,6 +4,7 @@
 #include "levels.h"
 #include "grid.h"
 #include "circuits.h"
+#include "tutorial.h"
 #include "entity.h"
 #include "audio.h"
 
@@ -74,10 +75,10 @@ typedef struct {
     "W..............W\n" \
     "W..B...........W\n" \
     "W..............W\n" \
-    "W.!............W\n" \
-    "W..wit.........W\n" \
-    "W..............W\n" \
-    "W.fin..WWWWW...W\n" \
+    "WW!WWWW........W\n" \
+    "W..witW........W\n" \
+    "W.....W........W\n" \
+    "W.fin.WWWWWW...W\n" \
     "W......W.F.W...W\n" \
     "WWWWWWWWWWWWWWWW\n"
 
@@ -139,9 +140,9 @@ typedef struct {
     "W.......W......W\n" \
     "W.......W......W\n" \
     "W.......W......W\n" \
-    "W..I..B.W...F..W\n" \
+    "W.....B.W...F..W\n" \
     "W.......W......W\n" \
-    "W.......W......W\n" \
+    "W.....I.W......W\n" \
     "W.fin...W......W\n" \
     "W.wit...W......W\n" \
     "WWWWWWWWWWWWWWWW\n"
@@ -749,6 +750,7 @@ int levels_load(int idx)
     circuits_reset();
     parse_floor(LEVELS[idx].floor);
     parse_entities(LEVELS[idx].entities);
+    tutorial_on_level_load(idx);
 
     /* Selección de música según el nivel (idx empieza en 0) */
     if (idx >= 13) {

@@ -1,7 +1,7 @@
 #include "font.h"
 #include "gfx.h"
 
-static const uint8_t FONT3x5[26][5] = {
+static const uint8_t FONT_ALPHA[26][5] = {
     /* A */ { 0x2, 0x5, 0x7, 0x5, 0x5 },
     /* B */ { 0x6, 0x5, 0x6, 0x5, 0x6 },
     /* C */ { 0x3, 0x4, 0x4, 0x4, 0x3 },
@@ -30,6 +30,44 @@ static const uint8_t FONT3x5[26][5] = {
     /* Z */ { 0x7, 0x1, 0x2, 0x4, 0x7 },
 };
 
+static const uint8_t FONT_DIGIT[10][5] = {
+    /* 0 */ { 0x7, 0x5, 0x5, 0x5, 0x7 },
+    /* 1 */ { 0x2, 0x6, 0x2, 0x2, 0x7 },
+    /* 2 */ { 0x7, 0x1, 0x7, 0x4, 0x7 },
+    /* 3 */ { 0x7, 0x1, 0x7, 0x1, 0x7 },
+    /* 4 */ { 0x5, 0x5, 0x7, 0x1, 0x1 },
+    /* 5 */ { 0x7, 0x4, 0x7, 0x1, 0x7 },
+    /* 6 */ { 0x7, 0x4, 0x7, 0x5, 0x7 },
+    /* 7 */ { 0x7, 0x1, 0x2, 0x2, 0x2 },
+    /* 8 */ { 0x7, 0x5, 0x7, 0x5, 0x7 },
+    /* 9 */ { 0x7, 0x5, 0x7, 0x1, 0x7 },
+};
+
+static const uint8_t *glyph_for(char c)
+{
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z') return FONT_ALPHA[c - 'A'];
+    if (c >= '0' && c <= '9') return FONT_DIGIT[c - '0'];
+
+    switch (c) {
+        case '.': { static const uint8_t g[5] = { 0x0, 0x0, 0x0, 0x0, 0x2 }; return g; }
+        case ',': { static const uint8_t g[5] = { 0x0, 0x0, 0x0, 0x2, 0x4 }; return g; }
+        case ':': { static const uint8_t g[5] = { 0x0, 0x2, 0x0, 0x2, 0x0 }; return g; }
+        case ';': { static const uint8_t g[5] = { 0x0, 0x2, 0x0, 0x2, 0x4 }; return g; }
+        case '!': { static const uint8_t g[5] = { 0x2, 0x2, 0x2, 0x0, 0x2 }; return g; }
+        case '?': { static const uint8_t g[5] = { 0x6, 0x1, 0x2, 0x0, 0x2 }; return g; }
+        case '-': { static const uint8_t g[5] = { 0x0, 0x0, 0x7, 0x0, 0x0 }; return g; }
+        case '+': { static const uint8_t g[5] = { 0x0, 0x2, 0x7, 0x2, 0x0 }; return g; }
+        case '/': { static const uint8_t g[5] = { 0x1, 0x1, 0x2, 0x4, 0x4 }; return g; }
+        case '(': { static const uint8_t g[5] = { 0x2, 0x4, 0x4, 0x4, 0x2 }; return g; }
+        case ')': { static const uint8_t g[5] = { 0x2, 0x1, 0x1, 0x1, 0x2 }; return g; }
+        case '<': { static const uint8_t g[5] = { 0x1, 0x2, 0x4, 0x2, 0x1 }; return g; }
+        case '>': { static const uint8_t g[5] = { 0x4, 0x2, 0x1, 0x2, 0x4 }; return g; }
+        case '=': { static const uint8_t g[5] = { 0x0, 0x7, 0x0, 0x7, 0x0 }; return g; }
+        default:  return 0;
+    }
+}
+
 int gfx_text_width(const char *s, int scale)
 {
     int n = 0;
@@ -46,11 +84,12 @@ void gfx_text(float x, float y, const char *s, uint32_t color, int scale)
     for (int i = 0; s[i]; i++) {
         char c = s[i];
         if (c == ' ') { cx += 4 * scale; continue; }
-        int idx = c - 'A';
-        if (idx < 0 || idx >= 26) { cx += 4 * scale; continue; }
+
+        const uint8_t *glyph = glyph_for(c);
+        if (!glyph) { cx += 4 * scale; continue; }
 
         for (int row = 0; row < 5; row++) {
-            uint8_t bits = FONT3x5[idx][row];
+            uint8_t bits = glyph[row];
             for (int col = 0; col < 3; col++) {
                 if (bits & (1 << (2 - col))) {
                     gfx_rect(cx + col * scale, y + row * scale,
